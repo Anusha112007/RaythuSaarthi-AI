@@ -39,6 +39,8 @@ class Settings:
             [
                 "http://localhost:5173",
                 "http://127.0.0.1:5173",
+                "http://172.168.70.245:5173",
+                "http://172.168.70.213:5173",
                 "http://localhost:4173",
                 "http://localhost:8080",
             ],

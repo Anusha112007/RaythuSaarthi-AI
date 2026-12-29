@@ -1098,6 +1098,7 @@ async def _process_human_message(
     language: str | None,
     force_ai_reply: bool,
     with_tts: bool,
+    extra_metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     clean_text = transcript.strip()
     if not clean_text:
@@ -1129,7 +1130,7 @@ async def _process_human_message(
         transcript=clean_text,
         client_message_id=client_message_id,
         input_source=input_source,
-        metadata_json={"conference_mode": room.conference_mode},
+        metadata_json={"conference_mode": room.conference_mode, **(extra_metadata or {})},
     )
     db.add(msg)
     db.commit()
@@ -1267,19 +1268,40 @@ async def post_conference_audio_turn(
         raise HTTPException(status_code=409, detail="This conference has ended.")
 
     audio_bytes = await file.read()
+    if not audio_bytes or len(audio_bytes) < 1000:
+        return {
+            "ok": False,
+            "error": "Recorded clip was too short. Speak clearly for 2+ seconds, then tap Stop.",
+        }
+
+    # Persist real recorded audio clip on disk as replayable call-evidence proof!
+    import uuid
+    rec_dir = settings.upload_dir / "conferences" / room.id
+    rec_dir.mkdir(parents=True, exist_ok=True)
+    mime_raw = (file.content_type or "audio/webm").split(";")[0].strip().lower()
+    ext_map = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/wav": ".wav", "audio/mp4": ".m4a", "audio/mpeg": ".mp3"}
+    ext = ext_map.get(mime_raw, ".webm")
+    rec_filename = f"{speaker_role}-{uuid.uuid4().hex[:12]}{ext}"
+    rec_path = rec_dir / rec_filename
+    rec_path.write_bytes(audio_bytes)
+    audio_meta = {
+        "audio_url": f"/uploads/conferences/{room.id}/{rec_filename}",
+        "audio_mime": mime_raw,
+        "audio_size_bytes": len(audio_bytes),
+        "recorded_at": utc_now().isoformat(),
+    }
+
     lang_code = "te-IN" if language.startswith("te") else "en-IN"
     stt = await transcribe_audio(
         file_bytes=audio_bytes,
-        filename=file.filename or "utterance.webm",
-        content_type=file.content_type or "audio/webm",
+        filename=file.filename or f"utterance{ext}",
+        content_type=file.content_type or mime_raw,
         language_code=lang_code,
     )
-    if stt.get("mode") != "live" or not stt.get("transcript"):
-        return {
-            "ok": False,
-            "stt": stt,
-            "error": stt.get("error") or "Could not detect speech. Please speak clearly for 2+ seconds and try again.",
-        }
+    transcript_text = (stt.get("transcript") or "").strip() if stt.get("mode") == "live" else ""
+    if not transcript_text:
+        # Preserve the real audio recording as evidence even if STT missed words
+        transcript_text = "[Audio recorded — speech-to-text unavailable or unclear]"
 
     result = await _process_human_message(
         room,
@@ -1287,14 +1309,54 @@ async def post_conference_audio_turn(
         speaker_role=speaker_role,
         participant_id=participant_id,
         speaker_name=speaker_name,
-        transcript=stt["transcript"],
+        transcript=transcript_text,
         client_message_id=client_message_id,
         input_source=input_source if input_source in ("mic_real", "demo_mic", "text_fallback") else "demo_mic",
         language="te" if language.startswith("te") else "en",
         force_ai_reply=force_ai_reply,
         with_tts=with_tts,
+        extra_metadata=audio_meta,
     )
-    return {"ok": True, "stt": stt, **result}
+    return {"ok": True, "stt": stt, "audio_proof": audio_meta, **result}
+
+
+@router.get("/conferences/{id_or_code}/recordings")
+def list_conference_recordings(
+    id_or_code: str,
+    db: Session = Depends(get_db),
+    actor: Profile | None = Depends(get_optional_profile),
+):
+    room = _resolve_conference(db, id_or_code)
+    if not room:
+        raise HTTPException(status_code=404, detail="Conference room not found.")
+    _check_access(room, actor)
+    msgs = db.scalars(
+        select(ConferenceMessage)
+        .where(ConferenceMessage.conference_id == room.id)
+        .order_by(ConferenceMessage.created_at.asc())
+    ).all()
+    recordings = [
+        {
+            "message_id": m.id,
+            "speaker_role": m.speaker_role,
+            "speaker_name": m.speaker_name,
+            "transcript": m.transcript,
+            "audio_url": (m.metadata_json or {}).get("audio_url"),
+            "audio_mime": (m.metadata_json or {}).get("audio_mime") or "audio/webm",
+            "audio_size_bytes": (m.metadata_json or {}).get("audio_size_bytes") or 0,
+            "created_at": m.created_at.isoformat() if m.created_at else None,
+        }
+        for m in msgs
+        if (m.metadata_json or {}).get("audio_url")
+    ]
+    return {
+        "conference_id": room.id,
+        "conference_code": room.conference_code,
+        "status": room.status,
+        "deal_token_code": room.deal.deal_token_code if room.deal else None,
+        "recordings_count": len(recordings),
+        "recordings": recordings,
+    }
 
 
 @router.post("/conferences/{id_or_code}/summarize")

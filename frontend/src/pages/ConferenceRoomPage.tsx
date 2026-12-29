@@ -1039,7 +1039,7 @@ export const ConferenceRoomPage: React.FC = () => {
                     onClick={() => (recording ? stopRecordingAndSend() : startRecordingForRole(user?.role === 'buyer' ? 'buyer' : activeRole))}
                   >
                     <Sparkles className="h-4 w-4" />
-                    {recording ? 'Stop & Send to AI Broker' : 'Record Turn for AI Broker'}
+                    {recording ? 'Stop & Save Audio Proof' : 'Record Turn & Save Proof'}
                   </Button>
                 </>
               )}
@@ -1098,6 +1098,18 @@ export const ConferenceRoomPage: React.FC = () => {
                       </span>
                     </div>
                     <p className="text-sm leading-relaxed telugu-text">{m.transcript}</p>
+                    {m.metadata?.audio_url && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <audio controls preload="none" src={`${API_BASE}${m.metadata.audio_url}`} className="h-8 max-w-full flex-1" />
+                        <a
+                          href={`${API_BASE}${m.metadata.audio_url}`}
+                          download={`${conf.conference_code}-${m.speaker_role}.webm`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-current/20 px-2 py-1 text-[10px] font-bold hover:opacity-80"
+                        >
+                          <Download className="h-3 w-3" /> Save Audio
+                        </a>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1260,6 +1272,67 @@ export const ConferenceRoomPage: React.FC = () => {
             </Card>
           </div>
         </div>
+
+        {/* Recorded Audio Proof (Call Evidence) — prominently shown for replay & download */}
+        {(() => {
+          const audioClips = conf.messages.filter((m) => m.metadata?.audio_url);
+          return (
+            <Card className={conf.status === 'confirmed' || conf.status === 'ended' ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800 dark:bg-emerald-950/20' : ''}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="inline-flex items-center gap-2 text-sm font-extrabold">
+                    <ShieldCheck className="h-4 w-4 text-forest dark:text-emerald-400" />
+                    Recorded Audio Proof (Call Evidence)
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Saved voice recordings from Farmer &amp; Buyer turns — replay or download as transaction proof.
+                  </p>
+                </div>
+                <span className="rounded-full bg-forest/10 px-2.5 py-0.5 text-[10px] font-bold text-forest dark:bg-emerald-950 dark:text-emerald-300">
+                  {audioClips.length} recording{audioClips.length === 1 ? '' : 's'} saved
+                </span>
+              </div>
+              {audioClips.length === 0 ? (
+                <p className="mt-3 rounded-xl bg-canvas p-3 text-xs text-slate-500 dark:bg-[#0b1411]">
+                  No audio recordings saved yet. Tap <strong>Record Turn &amp; Save Proof</strong> (or <strong>Speak as Farmer / Buyer</strong>) to save playable audio evidence here.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-2.5">
+                  {audioClips.map((m, idx) => (
+                    <div
+                      key={m.id}
+                      className="flex flex-col gap-2 rounded-xl border border-sage-light/70 bg-white p-3 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900 dark:bg-[#0e1714]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[10px] font-bold text-slate-400">#{idx + 1}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase text-white ${m.speaker_role === 'farmer' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
+                            {m.speaker_role}
+                          </span>
+                          <span className="font-bold">{m.speaker_name}</span>
+                          <span className="text-[10px] text-slate-500 tabular-nums">
+                            {m.created_at ? new Date(m.created_at).toLocaleString() : ''}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-600 telugu-text dark:text-slate-300">{m.transcript}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <audio controls preload="none" src={`${API_BASE}${m.metadata!.audio_url}`} className="h-9 max-w-[260px]" />
+                        <a
+                          href={`${API_BASE}${m.metadata!.audio_url}`}
+                          download={`${conf.conference_code}-${idx + 1}-${m.speaker_role}.webm`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-sage-light px-2.5 py-1.5 text-[11px] font-bold text-forest hover:bg-forest-soft dark:border-emerald-800 dark:text-emerald-300"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Download
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          );
+        })()}
 
         {/* Bottom Action Bar */}
         <Card className="flex flex-wrap items-center justify-between gap-3 py-3">
