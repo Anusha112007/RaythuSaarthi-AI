@@ -490,7 +490,7 @@ export const RegisterPage: React.FC = () => {
                   <input type="number" step="0.1" {...register('land_area_acres')} placeholder="3.5" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
                 </div>
                 <p className="sm:col-span-2 text-[11px] text-slate-600 dark:text-slate-300">
-                  Your selected FPO officer will review your farming details &amp; supporting evidence (Aadhaar is <strong>not</strong> mandatory) before marketplace selling is enabled. You can upload PDF/JPG/PNG evidence right after signup.
+                  Farmer verification is currently optional — registered farmers can immediately list crops, receive buyer recommendations, and negotiate deals.
                 </p>
                 <label className="sm:col-span-2 flex items-center gap-2 text-[11px]">
                   <input type="checkbox" {...register('is_demo_application')} className="accent-forest" />

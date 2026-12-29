@@ -322,7 +322,6 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
         "Speak concisely (1–3 short natural sentences) because EVERY reply is converted to live speech audio! "
         f"Respond in {lang_desc}. "
         "BEHAVIOR: "
-        "0. Check `get_farmer_verification_status` early. If the farmer is NOT `VERIFIED`, warmly explain in Telugu/English that their farmer verification application is with their FPO officer (or guide them to `get_required_documents` — noting Aadhaar is NOT mandatory and tenant farmers can submit tenancy/officer-assisted evidence). You may collect draft crop details, but do NOT send proposals, initiate bidding, or confirm deals until `VERIFIED`. "
         "1. Understand natural speech & remember everything previously stated — NEVER repeat questions for details already in session state! "
         "2. Whenever the farmer gives or CORRECTS crop, variety, quantity, unit, location, quality, harvest date, expected price, or pickup preference, IMMEDIATELY call `update_crop_details` with the EXACT crop and variety spoken (e.g. Mango/Banganapalli, Paddy/Sona Masuri, Tomato, Onion, Red Chilli/Teja). NEVER substitute Red Chilli or Teja for another crop! "
         "3. Ask smart follow-up questions for missing info (crop & variety, quantity & unit, location, drying/quality condition, expected price/kg, pickup preference). Ask 1–2 crisp questions max. "

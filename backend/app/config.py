@@ -61,7 +61,7 @@ class Settings:
         default_factory=lambda: os.getenv("REQUIRE_BUYER_VERIFICATION", "false").lower() == "true"
     )
     require_farmer_verification: bool = field(
-        default_factory=lambda: os.getenv("REQUIRE_FARMER_VERIFICATION", "true").lower() == "true"
+        default_factory=lambda: os.getenv("REQUIRE_FARMER_VERIFICATION", "false").lower() == "true"
     )
     gst_api_url: str = field(default_factory=lambda: os.getenv("GST_API_URL", ""))
     gst_api_key: str = field(default_factory=lambda: os.getenv("GST_API_KEY", ""))

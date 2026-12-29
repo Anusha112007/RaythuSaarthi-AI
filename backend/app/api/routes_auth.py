@@ -296,7 +296,7 @@ def list_farmers(
     profile: Profile = Depends(require_roles("admin", "fpo_coordinator")),
     db: Session = Depends(get_db),
 ):
-    q = select(Farmer).join(Profile)
+    q = select(Farmer).join(Profile, Farmer.profile_id == Profile.id)
     if profile.role.name == "fpo_coordinator" and profile.coordinator:
         q = q.where(Farmer.coordinator_id == profile.coordinator.id)
     if search:
