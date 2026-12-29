@@ -118,6 +118,7 @@ export const RegisterPage: React.FC = () => {
   const { register: registerUser, pushToast } = useApp();
   const navigate = useNavigate();
   const [err, setErr] = useState('');
+  const [farmerType, setFarmerType] = useState<'individual' | 'fpo'>('individual');
   const [fpoList, setFpoList] = useState<Array<{ id: string; fpo_name: string; district: string }>>([]);
   useEffect(() => {
     apiFetch<Array<{ id: string; fpo_name: string; district: string }>>('/api/fpo-coordinators/public')
@@ -128,6 +129,7 @@ export const RegisterPage: React.FC = () => {
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<z.infer<typeof registerSchema>>({
     resolver: zodResolver(registerSchema),
@@ -156,9 +158,13 @@ export const RegisterPage: React.FC = () => {
         district: vals.district,
         business_name: vals.business_name,
         fpo_name: vals.fpo_name,
-        coordinator_id: vals.role === 'farmer' && vals.coordinator_id ? vals.coordinator_id : null,
+        coordinator_id: vals.role === 'farmer' && farmerType === 'fpo' && vals.coordinator_id ? vals.coordinator_id : null,
         consent_granted: vals.consent_granted,
       };
+      if (vals.role === 'farmer' && farmerType === 'fpo' && !payload.coordinator_id) {
+        setErr('Please select an FPO coordinator to register under FPO.');
+        return;
+      }
       if (vals.role === 'buyer' && vals.preferred_crop?.trim()) {
         payload.preferred_crop = vals.preferred_crop.trim();
         payload.preferred_crop_subtype = vals.preferred_crop_subtype || 'any';
@@ -236,25 +242,66 @@ export const RegisterPage: React.FC = () => {
           </div>
           {role === 'farmer' && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2 dark:border-emerald-900 dark:bg-emerald-950/20">
-              <label className="mb-1 block text-xs font-bold uppercase text-forest dark:text-emerald-300">
-                Under FPO (Optional — Only for Farmers)
+              <label className="mb-2 block text-xs font-bold uppercase text-forest dark:text-emerald-300">
+                Farmer Registration Type
               </label>
-              {fpoList.length === 0 ? (
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  No FPO coordinators registered yet — you will be registered as an Independent Farmer.
-                </p>
-              ) : (
-                <select
-                  {...register('coordinator_id')}
-                  className="w-full rounded-xl border border-sage-light bg-white px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]"
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFarmerType('individual');
+                    setValue('coordinator_id', '');
+                  }}
+                  className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    farmerType === 'individual'
+                      ? 'border-forest bg-forest text-white shadow-sm'
+                      : 'border-sage-light bg-white text-slate-700 hover:border-forest dark:border-emerald-800 dark:bg-[#0e1714] dark:text-slate-200'
+                  }`}
                 >
-                  <option value="">Independent Farmer (Not under any FPO)</option>
-                  {fpoList.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      Under FPO: {f.fpo_name} — {f.district}
-                    </option>
-                  ))}
-                </select>
+                  Individual Farmer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFarmerType('fpo');
+                    if (fpoList.length > 0 && !watch('coordinator_id')) {
+                      setValue('coordinator_id', fpoList[0].id);
+                    }
+                  }}
+                  className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    farmerType === 'fpo'
+                      ? 'border-forest bg-forest text-white shadow-sm'
+                      : 'border-sage-light bg-white text-slate-700 hover:border-forest dark:border-emerald-800 dark:bg-[#0e1714] dark:text-slate-200'
+                  }`}
+                >
+                  Under FPO
+                </button>
+              </div>
+              {farmerType === 'fpo' && (
+                <div className="mt-3">
+                  {fpoList.length === 0 ? (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+                      No FPO coordinators registered yet. Register an FPO account first or choose Individual Farmer.
+                    </p>
+                  ) : (
+                    <>
+                      <label className="mb-1 block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                        Select FPO / Coordinator
+                      </label>
+                      <select
+                        {...register('coordinator_id')}
+                        className="w-full rounded-xl border border-sage-light bg-white px-3 py-2 text-sm font-semibold dark:border-emerald-800 dark:bg-[#0e1714]"
+                      >
+                        <option value="">— Select FPO —</option>
+                        {fpoList.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.fpo_name} — {f.district}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                </div>
               )}
             </div>
           )}
