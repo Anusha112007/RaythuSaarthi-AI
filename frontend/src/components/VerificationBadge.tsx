@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Button, Card } from './UI';
+import { AgriculturalIllustration } from './AgriculturalIllustration';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, API_BASE, getToken } from '../services/api';
 
@@ -292,25 +293,32 @@ export const VerificationStatusPanel: React.FC<{ role: 'farmer' | 'buyer'; onSta
       }
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <VerificationBadge status={status} role={role} />
-            {app?.request_code && <span className="font-mono text-[11px] font-bold text-slate-500">{app.request_code}</span>}
-            {app?.is_demo_application && (
-              <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">
-                DEMO APPLICATION
-              </span>
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <AgriculturalIllustration
+            name={role === 'farmer' ? 'verified_document' : 'gst_document'}
+            className="hidden h-14 w-16 shrink-0 sm:block"
+            label={role === 'farmer' ? 'Farmer verification document' : 'GST business certificate'}
+          />
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <VerificationBadge status={status} role={role} />
+              {app?.request_code && <span className="font-mono text-[11px] font-bold text-[#5F705D]">{app.request_code}</span>}
+              {app?.is_demo_application && (
+                <span className="rounded-full bg-[#FDEEE5] px-2 py-0.5 text-[10px] font-bold text-[#C46838]">
+                  DEMO APPLICATION
+                </span>
+              )}
+            </div>
+            <p className="text-xs font-semibold text-[#283B2A] dark:text-slate-100">{bannerMessage}</p>
+            {role === 'farmer' && app?.assigned_fpo_name && (
+              <p className="text-[11px] text-[#5F705D]">Assigned FPO: <strong>{app.assigned_fpo_name}</strong></p>
+            )}
+            {role === 'buyer' && app?.gstin && (
+              <p className="text-[11px] text-[#5F705D]">
+                GSTIN: <strong className="font-mono">{app.gstin}</strong> • Format: {app.gstin_format_valid ? 'Valid' : 'Invalid'} • Checksum: {app.gstin_checksum_valid ? 'Valid' : 'Mismatch'} • Official Check: <strong>{app.official_gst_status || 'NOT_CHECKED'}</strong>
+              </p>
             )}
           </div>
-          <p className="text-xs font-semibold text-[#12261e] dark:text-slate-100">{bannerMessage}</p>
-          {role === 'farmer' && app?.assigned_fpo_name && (
-            <p className="text-[11px] text-slate-500">Assigned FPO: <strong>{app.assigned_fpo_name}</strong></p>
-          )}
-          {role === 'buyer' && app?.gstin && (
-            <p className="text-[11px] text-slate-500">
-              GSTIN: <strong className="font-mono">{app.gstin}</strong> • Format: {app.gstin_format_valid ? 'Valid' : 'Invalid'} • Checksum: {app.gstin_checksum_valid ? 'Valid' : 'Mismatch'} • Official Check: <strong>{app.official_gst_status || 'NOT_CHECKED'}</strong>
-            </p>
-          )}
         </div>
         {!isVerified && status !== 'SUSPENDED' && (
           <Button size="sm" variant="outline" onClick={() => setOpenForm((v) => !v)}>

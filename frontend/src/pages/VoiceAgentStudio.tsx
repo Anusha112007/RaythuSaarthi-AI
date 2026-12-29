@@ -2,20 +2,24 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Gavel,
+  Globe,
+  MessageSquare,
   Mic,
   MicOff,
-  PhoneOff,
-  Radio,
+  Pause,
   RotateCcw,
   Send,
+  Settings2,
   Volume2,
   VolumeX,
-  Wrench,
 } from 'lucide-react';
-import { PublicNavbar } from '../components/PublicNavbar';
-import { AgentStage, AudioWaveformBars, STAGE_LABELS, VoiceOrb } from '../components/VoiceOrb';
+import { RythuBotCharacter, RythuBotRoleVariant, RythuBotSpeechBubble, RythuBotVoiceState } from '../components/RythuBot';
+import { AgentStage, AudioWaveformBars, STAGE_LABELS } from '../components/VoiceOrb';
 import { Button, StatusBadge } from '../components/UI';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg } from '../services/api';
@@ -33,16 +37,25 @@ interface ToolCallItem {
   result: Record<string, any>;
 }
 
+const JOURNEY_STEPS = {
+  farmer: ['Crop', 'Confirm', 'Buyers', 'Bids', 'Deal'],
+  buyer: ['Needs', 'Proposals', 'Compare', 'Bid', 'Deal'],
+  fpo: ['Inventory', 'Pool', 'Buyers', 'Bids', 'Deal'],
+};
+
 export const VoiceAgentStudio: React.FC = () => {
   const { auctionId, buyerId } = useParams();
   const [searchParams] = useSearchParams();
   const roleParam = searchParams.get('role');
   const isFpoMode = roleParam === 'fpo';
   const isBuyerMode = Boolean((auctionId && buyerId) || roleParam === 'buyer');
+  const mascotVariant: RythuBotRoleVariant = isFpoMode ? 'fpo' : isBuyerMode ? 'buyer' : 'farmer';
+  const backRoute = isFpoMode ? '/coordinator' : isBuyerMode ? '/buyer' : '/farmer';
+
   const { user, pushToast, lastWsEvent, wsConnected, wsReconnectCount, savedFarmerSessionId, setSavedFarmerSessionId } = useApp();
 
   const [language, setLanguage] = useState<'te' | 'en'>('te');
-  const [mode, setMode] = useState<'demo' | 'live'>('live');
+  const [mode] = useState<'demo' | 'live'>('live');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionCode, setSessionCode] = useState<string>('');
   const [hasResumable, setHasResumable] = useState<any>(null);
@@ -61,7 +74,8 @@ export const VoiceAgentStudio: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
   const [fallbackInput, setFallbackInput] = useState(searchParams.get('prompt') || '');
-  const pendingAnnouncementsRef = useRef<string[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [showDiag, setShowDiag] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
@@ -73,8 +87,8 @@ export const VoiceAgentStudio: React.FC = () => {
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [transcript.length]);
+    if (showHistory) endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [transcript.length, showHistory]);
 
   const stopMeter = () => {
     if (rafRef.current) {
@@ -100,7 +114,7 @@ export const VoiceAgentStudio: React.FC = () => {
 
   useEffect(() => () => cleanupMedia(), [cleanupMedia]);
 
-  // Auto-restore persisted farmer OR FPO conversation, crop memory, active auction & offline bids on mount!
+  // Auto-restore persisted Farmer or FPO session on mount
   useEffect(() => {
     if (isBuyerMode) return;
     if (isFpoMode) {
@@ -151,15 +165,12 @@ export const VoiceAgentStudio: React.FC = () => {
           llm: res.integrations?.gemini?.model || '—',
           tts: res.integrations?.tts?.engine || '—',
         });
-        if (res.unread_events?.length) {
-          pushToast(`Restored session ${res.session_code} with ${res.unread_events.length} new bid update(s)!`, 'info');
-        }
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBuyerMode, isFpoMode, user?.farmer?.id, user?.coordinator?.id]);
 
-  // Refresh authoritative session/auction state on WebSocket events AND reconnects!
+  // Refresh authoritative session/auction state on WS events
   useEffect(() => {
     if (!sessionId) return;
     apiFetch(`/api/voice/session/${sessionId}`)
@@ -170,35 +181,6 @@ export const VoiceAgentStudio: React.FC = () => {
       })
       .catch(() => {});
   }, [lastWsEvent?.ts, wsReconnectCount, sessionId]);
-
-  // Event-driven live AI bid announcement (queued safely if farmer is currently speaking!)
-  useEffect(() => {
-    if (isBuyerMode || !sessionId || !lastWsEvent) return;
-    if (lastWsEvent.event !== 'bid_submitted' && lastWsEvent.event !== 'bid_updated') return;
-    const evAuctionId = lastWsEvent.data?.auction_id;
-    const myAuctionId = auctionData?.id || extracted?.auction_id;
-    if (!myAuctionId || (evAuctionId && evAuctionId !== myAuctionId)) return;
-
-    const price = lastWsEvent.data?.offered_price_per_kg;
-    const net = Number(lastWsEvent.data?.net_amount || 0).toLocaleString('en-IN');
-    const announcement =
-      language === 'te'
-        ? `మీ పంటకు కొత్త ధర వచ్చింది! ఒక కొనుగోలుదారు కిలోకి ₹${price || ''} (నికరంగా ₹${net}) అందించారు.`
-        : `New offer received for your auction! A buyer offered ₹${price || ''}/kg (₹${net} net earnings).`;
-
-    setTranscript((prev) => [...prev, { speaker: 'ai', text: announcement, tools: ['event:bid.received'] }]);
-    if (recording) {
-      pendingAnnouncementsRef.current.push(announcement);
-      return;
-    }
-    apiFetch('/api/voice/tts', {
-      method: 'POST',
-      body: JSON.stringify({ text: announcement, language_code: language === 'te' ? 'te-IN' : 'en-IN' }),
-    })
-      .then((tts) => playTtsResponse(tts, announcement, 'collecting_bids'))
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastWsEvent?.ts]);
 
   const startAnalyserOnStream = (stream: MediaStream) => {
     const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -218,8 +200,7 @@ export const VoiceAgentStudio: React.FC = () => {
         const v = (buf[i] - 128) / 128;
         sum += v * v;
       }
-      const rms = Math.sqrt(sum / buf.length);
-      setAudioLevel(Math.min(1, rms * 3.8));
+      setAudioLevel(Math.min(1, Math.sqrt(sum / buf.length) * 3.8));
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
@@ -237,7 +218,6 @@ export const VoiceAgentStudio: React.FC = () => {
           const audioEl = ttsAudioRef.current;
           audioEl.src = `data:${tts.mime_type || 'audio/wav'};base64,${tts.audio_base64}`;
           setStage('speaking');
-
           const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
           if (AudioCtx && !ttsAnalyserConnectedRef.current) {
             const ctx = audioCtxRef.current || new AudioCtx();
@@ -268,34 +248,21 @@ export const VoiceAgentStudio: React.FC = () => {
           } else {
             audioEl.onplay = () => setAudioLevel(0.35);
           }
-          audioEl.onended = () => {
-            stopMeter();
-            setStage(afterStage);
-          };
-          audioEl.onerror = () => {
-            stopMeter();
-            setStage(afterStage);
-          };
+          audioEl.onended = () => { stopMeter(); setStage(afterStage); };
+          audioEl.onerror = () => { stopMeter(); setStage(afterStage); };
           await audioEl.play();
           return;
         } catch {
           stopMeter();
         }
       }
-      // Honest browser SpeechSynthesis fallback only if backend TTS unavailable
       if ('speechSynthesis' in window && fallbackText) {
         setStage('speaking');
         setAudioLevel(0.3);
         const u = new SpeechSynthesisUtterance(fallbackText);
         u.lang = language === 'te' ? 'te-IN' : 'en-IN';
-        u.onend = () => {
-          stopMeter();
-          setStage(afterStage);
-        };
-        u.onerror = () => {
-          stopMeter();
-          setStage(afterStage);
-        };
+        u.onend = () => { stopMeter(); setStage(afterStage); };
+        u.onerror = () => { stopMeter(); setStage(afterStage); };
         window.speechSynthesis.speak(u);
       } else {
         setStage(afterStage);
@@ -354,7 +321,7 @@ export const VoiceAgentStudio: React.FC = () => {
       await playTtsResponse(res.tts, res.greeting, res.auction ? 'collecting_bids' : 'idle');
     } catch (e: any) {
       setStage('connection_failed');
-      setErrorMsg(e.message || 'Could not start AI voice session. Ensure backend is running on port 8000.');
+      setErrorMsg(e.message || 'Could not start AI voice session.');
     }
   };
 
@@ -363,7 +330,7 @@ export const VoiceAgentStudio: React.FC = () => {
     setRecording(false);
     if (sessionId) {
       await apiFetch(`/api/voice/session/${sessionId}/close`, { method: 'POST' }).catch(() => {});
-      pushToast('Voice session paused — conversation, auction & bids are saved.', 'info');
+      pushToast('Session paused — your chat & bids are safely saved!', 'info');
     }
     setStage('idle');
   };
@@ -380,7 +347,7 @@ export const VoiceAgentStudio: React.FC = () => {
       const res = await apiFetch('/api/voice/audio-turn', { method: 'POST', body: fd });
       if (res.mode === 'error' || res.mode === 'missing_credentials') {
         setErrorMsg(res.error || 'Could not process audio.');
-        setStage('idle');
+        setStage('connection_failed');
         return;
       }
       if (res.stt_engine) setEngines((prev) => ({ ...prev, stt: res.stt_engine }));
@@ -391,9 +358,7 @@ export const VoiceAgentStudio: React.FC = () => {
       ]);
       if (res.tool_calls?.length) setToolLog((prev) => [...res.tool_calls, ...prev].slice(0, 12));
       setExtracted(res.extracted || {});
-      const nextStage: AgentStage = (res.stage as AgentStage) || 'idle';
-      await playTtsResponse(res.tts, res.reply, nextStage);
-      // Pull fresh auction state if created/updated
+      await playTtsResponse(res.tts, res.reply, (res.stage as AgentStage) || 'idle');
       const snap = await apiFetch(`/api/voice/session/${sessionId}`).catch(() => null);
       if (snap?.auction) setAuctionData(snap.auction);
       if (snap?.recommendations) setRecommendations(snap.recommendations);
@@ -416,7 +381,6 @@ export const VoiceAgentStudio: React.FC = () => {
       setRecording(false);
       return;
     }
-    // Interrupt any currently playing AI speech (barge-in!)
     if (ttsAudioRef.current) {
       ttsAudioRef.current.pause();
       ttsAudioRef.current.currentTime = 0;
@@ -426,9 +390,7 @@ export const VoiceAgentStudio: React.FC = () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       micStreamRef.current = stream;
-      if (muted) {
-        stream.getAudioTracks().forEach((t) => (t.enabled = false));
-      }
+      if (muted) stream.getAudioTracks().forEach((t) => (t.enabled = false));
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/webm')
@@ -436,14 +398,12 @@ export const VoiceAgentStudio: React.FC = () => {
         : '';
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
       chunksRef.current = [];
-      recorder.ondataavailable = (evt) => {
-        if (evt.data.size > 0) chunksRef.current.push(evt.data);
-      };
+      recorder.ondataavailable = (evt) => { if (evt.data.size > 0) chunksRef.current.push(evt.data); };
       recorder.onstop = () => {
         const blob = new Blob(chunksRef.current, { type: mimeType || 'audio/webm' });
         if (blob.size > 1200) sendRecordedAudio(blob);
         else {
-          setErrorMsg('Clip was too short. Tap the orb, speak clearly for 2+ seconds, then tap Stop.');
+          setErrorMsg('Speak for at least 2 seconds, then tap Stop!');
           setStage('idle');
         }
       };
@@ -454,7 +414,7 @@ export const VoiceAgentStudio: React.FC = () => {
       startAnalyserOnStream(stream);
     } catch {
       setStage('connection_failed');
-      setErrorMsg('Microphone permission denied or no microphone detected. Allow mic access in your browser address bar and retry.');
+      setErrorMsg('Please allow microphone access in your browser address bar and try again.');
     }
   };
 
@@ -489,382 +449,398 @@ export const VoiceAgentStudio: React.FC = () => {
     }
   };
 
-  const toggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    micStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
-    pushToast(next ? 'Microphone muted' : 'Microphone unmuted', 'info');
-  };
+  // Compute REAL workflow progress step (1..5) from actual DB state
+  const stepList = isFpoMode ? JOURNEY_STEPS.fpo : isBuyerMode ? JOURNEY_STEPS.buyer : JOURNEY_STEPS.farmer;
+  const activeStep = extracted.deal_id
+    ? 5
+    : auctionData?.rankings?.length > 0
+    ? 4
+    : auctionData || recommendations?.recommended_buyers?.length > 0
+    ? 3
+    : extracted.quantity_kg
+    ? 2
+    : 1;
+
+  // Map real agent stage to RythuBot state
+  const matchedBuyerCount = recommendations?.recommended_buyers?.length || 0;
+  const botState: RythuBotVoiceState =
+    stage === 'connection_failed'
+      ? 'error'
+      : stage === 'deal_confirmed'
+      ? 'deal_confirmed'
+      : recording || stage === 'listening'
+      ? 'listening'
+      : stage === 'speaking'
+      ? 'speaking'
+      : stage === 'processing' || stage === 'connecting'
+      ? 'thinking'
+      : stage === 'contacting_buyers'
+      ? 'searching_buyers'
+      : stage === 'negotiating'
+      ? 'negotiating'
+      : auctionData?.rankings?.length > 0
+      ? 'bid_received'
+      : matchedBuyerCount > 0
+      ? 'buyers_found'
+      : !sessionId
+      ? 'greeting'
+      : 'idle';
+
+  const latestAiMessage =
+    [...transcript].reverse().find((m) => m.speaker === 'ai')?.text ||
+    (language === 'te'
+      ? isFpoMode
+        ? 'నమస్కారం! నేను మీ FPO రైతుబాట్‌ని. మీ ఉమ్మడి పంట నిల్వల గురించి అడగండి!'
+        : isBuyerMode
+        ? 'నమస్కారం! మీకు ఏ పంట కావాలో చెబితే, సరిపోయే రైతులు మరియు FPO ప్రతిపాదనలను చూపిస్తాను.'
+        : 'నమస్కారం రైతన్న! నేను మీ రైతుబాట్‌ని. ఈరోజు మీరు ఏ పంటను అమ్మాలనుకుంటున్నారు?'
+      : isFpoMode
+      ? 'Namaskaram! I am RythuBot, your FPO assistant. Ask about collective inventory or match bulk buyers!'
+      : isBuyerMode
+      ? 'Namaskaram! Tell me what crop and quantity you want to buy, and I will find matching proposals!'
+      : 'Namaskaram! I am RythuBot. Tell me which crop you would like to sell today!');
+
+  const chips = [
+    extracted.crop_name ? { label: 'Crop', value: extracted.crop_name } : null,
+    extracted.variety_name ? { label: 'Variety', value: extracted.variety_name } : null,
+    extracted.quantity_kg ? { label: 'Qty', value: formatKg(extracted.quantity_kg) } : null,
+    extracted.expected_price_per_kg ? { label: 'Target', value: `${formatINR(extracted.expected_price_per_kg)}/kg` } : null,
+    extracted.village ? { label: 'Area', value: extracted.village } : null,
+  ].filter(Boolean) as Array<{ label: string; value: string }>;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7f4ec] dark:bg-[#0b1411]">
-      <PublicNavbar />
+    <div className="flex min-h-screen flex-col bg-[#FFF9EC] text-[#283B2A]">
       <audio ref={ttsAudioRef} className="hidden" />
 
-      <main className="mx-auto grid w-full max-w-7xl flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
-        {/* LEFT / CENTER: Full-screen Conversational Voice Orb */}
-        <section className="flex flex-col justify-between rounded-3xl border border-[#dfd9c8] bg-white p-6 shadow-sm dark:border-emerald-900/60 dark:bg-[#111d18] lg:col-span-7">
-          {/* Top bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-forest/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-forest dark:bg-emerald-950 dark:text-emerald-300">
-                <Radio className={`h-3 w-3 ${sessionId ? 'animate-pulse' : ''}`} />
-                {isFpoMode ? 'FPO AI Voice Broker (Collective Inventory)' : isBuyerMode ? 'Independent Buyer Voice Session' : 'Farmer AI Voice Broker'}
-              </span>
-              {sessionCode && <span className="ml-2 font-mono text-xs text-slate-500">{sessionCode}</span>}
+      {/* MINIMAL, BRIGHT, CHARACTER-FIRST HEADER */}
+      <header className="sticky top-0 z-30 border-b-2 border-[#D4E3C3] bg-white/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4">
+          <Link
+            to={backRoute}
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#D4E3C3] bg-white px-3 py-1.5 text-xs font-extrabold text-[#5F705D] hover:bg-[#FFF9EC] hover:text-[#283B2A]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span className="hidden sm:inline">Back</span>
+          </Link>
+
+          {/* Guided 5-Stage Agricultural Progress Bar */}
+          <div className="flex flex-1 max-w-md flex-col items-center gap-1">
+            <div className="flex w-full items-center gap-1.5">
+              {stepList.map((label, idx) => {
+                const stepNum = idx + 1;
+                const done = stepNum < activeStep;
+                const cur = stepNum === activeStep;
+                return (
+                  <div
+                    key={label}
+                    title={label}
+                    className={`h-3 flex-1 rounded-full transition-all ${
+                      done
+                        ? 'bg-[#76B947]'
+                        : cur
+                        ? isBuyerMode
+                          ? 'bg-[#69C9E8]'
+                          : isFpoMode
+                          ? 'bg-[#E88B59]'
+                          : 'bg-[#F4C95D]'
+                        : 'bg-[#E8F2DC]'
+                    }`}
+                  />
+                );
+              })}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as 'demo' | 'live')}
-                disabled={Boolean(sessionId)}
-                className="rounded-xl border border-[#dfd9c8] bg-canvas px-2.5 py-1.5 text-xs font-bold dark:border-emerald-800 dark:bg-[#0b1411]"
-              >
-                <option value="live">Live Mode (Registered Users Only)</option>
-                <option value="demo">Single-Laptop Voice Session</option>
-              </select>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as 'te' | 'en')}
-                disabled={Boolean(sessionId)}
-                className="rounded-xl border border-[#dfd9c8] bg-canvas px-2.5 py-1.5 text-xs font-bold dark:border-emerald-800 dark:bg-[#0b1411]"
-              >
-                <option value="te">తెలుగు (te-IN)</option>
-                <option value="en">English (en-IN)</option>
-              </select>
-            </div>
+            <span className="text-[11px] font-extrabold text-[#5F705D]">
+              {isFpoMode ? 'FPO RythuBot' : isBuyerMode ? 'Buyer RythuBot' : 'Farmer RythuBot'} • Step {activeStep}: {stepList[activeStep - 1]}
+            </span>
           </div>
 
-          {/* Center Orb & Real Waveform */}
-          <div className="my-8 flex flex-col items-center justify-center">
-            <VoiceOrb stage={stage} audioLevel={audioLevel} size="lg" interactive onClick={toggleRecording} />
-            <div className="mt-6 text-center">
-              <p className="text-lg font-extrabold text-[#12261e] dark:text-white">
-                {language === 'te' ? STAGE_LABELS[stage].te : STAGE_LABELS[stage].en}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {!sessionId
-                  ? 'Click Start Conversation to activate the AI broker and hear the Telugu greeting.'
-                  : recording
-                  ? 'Speaking into mic — tap the orb again to finish and send.'
-                  : stage === 'processing'
-                  ? 'Transcribing speech → running Gemini tools → generating audio reply...'
-                  : 'Tap the orb to speak naturally in Telugu or English.'}
-              </p>
-            </div>
-            <div className="mt-4 w-full max-w-sm">
+          <button
+            type="button"
+            onClick={() => setLanguage(language === 'te' ? 'en' : 'te')}
+            disabled={Boolean(sessionId)}
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-3 py-1.5 text-xs font-extrabold text-[#283B2A] hover:bg-[#E8F2DC] disabled:opacity-60"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#367C39]" />
+            {language === 'te' ? 'తెలుగు' : 'EN'}
+          </button>
+        </div>
+      </header>
+
+      {/* MAIN BRIGHT CONVERSATION STAGE */}
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-6 sm:py-8">
+        {/* RythuBot + Speech Bubble */}
+        <div className="flex w-full flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-center sm:gap-8">
+          <div className="shrink-0">
+            <RythuBotCharacter
+              state={botState}
+              variant={mascotVariant}
+              audioLevel={audioLevel}
+              badgeCount={matchedBuyerCount > 0 ? matchedBuyerCount : undefined}
+              size="lg"
+            />
+          </div>
+
+          <RythuBotSpeechBubble
+            className="w-full max-w-lg"
+            badgeLabel={language === 'te' ? STAGE_LABELS[stage].te : STAGE_LABELS[stage].en}
+            badgeClass={
+              isFpoMode
+                ? 'bg-[#FDEEE5] text-[#C46838]'
+                : isBuyerMode
+                ? 'bg-[#E6F6FC] text-[#2881A1]'
+                : 'bg-[#E8F2DC] text-[#367C39]'
+            }
+            extraBadge={
+              unreadCount > 0 ? (
+                <span className="rounded-full bg-[#F4C95D] px-2.5 py-0.5 text-[11px] font-extrabold text-[#283B2A]">
+                  {unreadCount} new bid!
+                </span>
+              ) : undefined
+            }
+          >
+            <p className={`text-lg font-bold leading-snug text-[#283B2A] sm:text-xl ${language === 'te' ? 'telugu-text' : ''}`}>
+              {latestAiMessage}
+            </p>
+            <div className="mt-3">
               <AudioWaveformBars level={audioLevel} active={recording || stage === 'speaking'} />
             </div>
+          </RythuBotSpeechBubble>
+        </div>
 
-            {errorMsg && (
-              <div className="mt-4 flex max-w-md items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <div className="flex-1">
-                  <p className="font-semibold">{errorMsg}</p>
-                  <button onClick={() => setErrorMsg('')} className="mt-1 underline">Dismiss</button>
-                </div>
-              </div>
-            )}
+        {/* Friendly Error Banner */}
+        {errorMsg && (
+          <div className="mt-5 flex w-full max-w-xl items-center gap-2 rounded-2xl border-2 border-[#D9534F] bg-[#FDECEC] px-4 py-3 text-sm font-bold text-[#8C2623]">
+            <AlertCircle className="h-5 w-5 shrink-0" />
+            <span className="flex-1">{errorMsg}</span>
+            <button onClick={() => setErrorMsg('')} className="underline">OK</button>
           </div>
+        )}
 
-            {/* Primary Voice Controls */}
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {!sessionId ? (
-                <>
-                  <Button size="lg" onClick={() => startConversation(false)} className="px-7">
-                    <Mic className="h-5 w-5" /> {hasResumable ? 'Resume Conversation' : 'Start Conversation'}
-                  </Button>
-                  {!isBuyerMode && hasResumable && (
-                    <Button variant="outline" onClick={() => startConversation(true)}>
-                      Start New
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <Button
-                    size="lg"
-                    variant={recording ? 'amber' : 'primary'}
-                    onClick={toggleRecording}
-                    disabled={stage === 'processing'}
-                  >
-                    {recording ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-                    {recording ? 'Stop & Send Audio' : 'Tap to Speak'}
-                  </Button>
-                  <Button variant="outline" onClick={toggleMute} aria-label="Mute or unmute mic">
-                    {muted ? <MicOff className="h-4 w-4 text-red-600" /> : <Mic className="h-4 w-4" />}
-                    {muted ? 'Unmute' : 'Mute'}
-                  </Button>
-                  <Button variant="ghost" onClick={() => setTtsMuted((m) => !m)} aria-label="Toggle AI voice audio">
-                    {ttsMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                  </Button>
-                  <Button variant="outline" onClick={pauseAndCloseUi} title="Stops mic while preserving conversation & auction">
-                    <PhoneOff className="h-4 w-4" /> Pause / Close
-                  </Button>
-                  {!isBuyerMode && (
-                    <Button variant="ghost" size="sm" onClick={() => startConversation(true)}>
-                      New Session
-                    </Button>
-                  )}
-                </>
+        {/* PRIMARY TACTILE VOICE CONTROLS */}
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          {!sessionId ? (
+            <>
+              <Button size="lg" variant={isBuyerMode ? 'blue' : isFpoMode ? 'purple' : 'primary'} onClick={() => startConversation(false)} className="px-10 text-lg">
+                <Mic className="h-6 w-6" />
+                {hasResumable ? 'RESUME WITH RYTHUBOT' : language === 'te' ? 'మాట్లాడటం ప్రారంభించండి' : 'START TALKING'}
+              </Button>
+              {!isBuyerMode && hasResumable && (
+                <Button size="md" variant="outline" onClick={() => startConversation(true)}>
+                  Start Fresh
+                </Button>
               )}
+            </>
+          ) : (
+            <>
+              <Button
+                size="lg"
+                variant={recording ? 'amber' : isBuyerMode ? 'blue' : isFpoMode ? 'purple' : 'primary'}
+                onClick={toggleRecording}
+                disabled={stage === 'processing'}
+                className="px-9 text-base sm:text-lg"
+              >
+                {recording ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+                {recording ? 'STOP & SEND' : language === 'te' ? 'మాట్లాడటానికి నొక్కండి' : 'TAP TO SPEAK'}
+              </Button>
+              <Button variant="outline" size="md" onClick={() => { setMuted((m) => !m); micStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = muted)); }} aria-label="Mute or unmute mic">
+                {muted ? <MicOff className="h-4 w-4 text-[#D9534F]" /> : <Mic className="h-4 w-4" />}
+              </Button>
+              <Button variant="outline" size="md" onClick={() => setTtsMuted((m) => !m)} aria-label="Toggle AI speaker">
+                {ttsMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4 text-[#3FA3C6]" />}
+              </Button>
+              <Button variant="outline" size="md" onClick={pauseAndCloseUi} title="Save and pause">
+                <Pause className="h-4 w-4" /> Pause
+              </Button>
               {stage === 'connection_failed' && (
-                <Button variant="outline" onClick={() => startConversation(false)}><RotateCcw className="h-4 w-4" /> Retry</Button>
+                <Button variant="outline" size="md" onClick={() => startConversation(false)}>
+                  <RotateCcw className="h-4 w-4" /> Retry
+                </Button>
               )}
-            </div>
+            </>
+          )}
+        </div>
 
-            {/* Honest engine & WS sync metadata bar */}
-            <div className="flex flex-wrap justify-center gap-3 border-t border-[#ece7d8] pt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-emerald-950">
-              <span className={wsConnected ? 'text-forest dark:text-emerald-400' : 'text-amberwarm'}>
-                ● {wsConnected ? 'Live Sync' : 'Reconnecting'}
+        {/* Optional quiet type-to-reply input */}
+        {sessionId && (
+          <form onSubmit={sendTextFallback} className="mt-4 flex w-full max-w-lg items-center gap-2">
+            <input
+              value={fallbackInput}
+              onChange={(e) => setFallbackInput(e.target.value)}
+              placeholder={language === 'te' ? 'మైక్ లేకపోతే ఇక్కడ టైప్ చేయండి...' : 'No mic? Type your message here...'}
+              className="flex-1 rounded-2xl border-2 border-[#D4E3C3] bg-white px-4 py-2.5 text-sm font-semibold focus:border-[#76B947]"
+            />
+            <Button type="submit" size="md" variant="primary" disabled={!fallbackInput.trim() || stage === 'processing'}>
+              <Send className="h-4 w-4" />
+            </Button>
+          </form>
+        )}
+
+        {/* COMPACT EXTRACTED DETAILS PILLS */}
+        {chips.length > 0 && (
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            {chips.map((c) => (
+              <span key={c.label} className="rounded-full border-2 border-[#D4E3C3] bg-white px-3.5 py-1 text-xs font-extrabold text-[#283B2A]">
+                <span className="text-[#5F705D]">{c.label}: </span>{c.value}
               </span>
-              {unreadCount > 0 && <span className="text-amberwarm">• {unreadCount} Unread Bid(s)</span>}
-              <span>•</span>
-              <span>STT: {engines.stt}</span>
-              <span>•</span>
-              <span>LLM: {engines.llm}</span>
-              <span>•</span>
-              <span>TTS: {engines.tts}</span>
-              <span>•</span>
-              <span>Mode: {mode}</span>
-            </div>
-
-            {/* Optional accessible fallback input (voice is primary) */}
-            {sessionId && (
-              <form onSubmit={sendTextFallback} className="flex items-center gap-2">
-                <input
-                  value={fallbackInput}
-                  onChange={(e) => setFallbackInput(e.target.value)}
-                  placeholder={language === 'te' ? 'ఐచ్ఛికం: మైక్ లేకపోతే ఇక్కడ టైప్ చేయండి...' : 'Optional fallback: type if no mic available...'}
-                  className="flex-1 rounded-xl border border-[#dfd9c8] bg-canvas px-3.5 py-2 text-xs dark:border-emerald-900 dark:bg-[#0b1411]"
-                />
-                <Button type="submit" size="sm" variant="secondary" disabled={!fallbackInput.trim() || stage === 'processing'}>
-                  <Send className="h-3.5 w-3.5" />
-                </Button>
-              </form>
-            )}
+            ))}
           </div>
-        </section>
+        )}
 
-        {/* RIGHT: Live Memory, Tool Execution Log, Matched Buyers & Transcript */}
-        <aside className="flex flex-col gap-4 lg:col-span-5">
-          {/* FPO Collective Inventory Card (live DB-derived) */}
-          {isFpoMode && (
-            <div className="rounded-3xl border border-emerald-200 bg-white p-5 dark:border-emerald-900/60 dark:bg-[#111d18]">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-extrabold uppercase tracking-wide text-forest dark:text-emerald-400">
-                  Collective FPO Inventory
-                </h2>
-                <Link to="/coordinator" className="text-[11px] font-bold text-forest hover:underline">
-                  Manage FPO →
-                </Link>
-              </div>
-              {fpoInventory.length === 0 ? (
-                <p className="mt-2 text-xs text-slate-500">
-                  No authorised farmer contributions yet. Ask your member farmers to contribute crops under your FPO.
-                </p>
-              ) : (
-                <div className="mt-3 space-y-2 text-xs">
-                  {fpoInventory.map((g: any, i: number) => (
-                    <div key={i} className="rounded-xl border border-sage-light/70 bg-canvas p-3 dark:border-emerald-900 dark:bg-[#0b1411]">
-                      <div className="flex items-center justify-between">
-                        <span className="font-extrabold">{g.crop_name} — {g.variety_name || 'Standard'}</span>
-                        <span className="font-extrabold text-forest tabular-nums">{formatKg(g.total_authorised_kg || 0)}</span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        Available: <strong>{formatKg(g.available_kg || 0)}</strong> • Reserved: <strong>{formatKg(g.reserved_kg || 0)}</strong> • Sold: <strong>{formatKg(g.sold_kg || 0)}</strong> • {g.contributing_farmers_count || 0} farmer(s)
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+        {extracted.deal_id && (
+          <Link to={`/conference/${extracted.deal_id}`} className="mt-5">
+            <Button size="lg" variant="amber">
+              Open 3-Way Call Room ({extracted.deal_token_code}) →
+            </Button>
+          </Link>
+        )}
 
-          {/* Extracted Crop Details & Deal Link */}
-          <div className="rounded-3xl border border-[#dfd9c8] bg-white p-5 dark:border-emerald-900/60 dark:bg-[#111d18]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-extrabold uppercase tracking-wide text-forest dark:text-emerald-400">
-                Live Session Memory
-              </h2>
-              <StatusBadge status={stage.toUpperCase()} />
-            </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-              <div><dt className="text-slate-500">Crop</dt><dd className="font-bold">{extracted.crop_name || '—'}</dd></div>
-              <div><dt className="text-slate-500">Variety</dt><dd className="font-bold">{extracted.variety_name || '—'}</dd></div>
-              <div><dt className="text-slate-500">Normalized Qty</dt><dd className="font-bold tabular-nums">{extracted.quantity_kg ? formatKg(extracted.quantity_kg) : '—'}</dd></div>
-              <div><dt className="text-slate-500">Location</dt><dd className="font-bold">{extracted.village ? `${extracted.village}, ${extracted.district || 'Guntur'}` : '—'}</dd></div>
-              <div><dt className="text-slate-500">Expected Price/kg</dt><dd className="font-bold tabular-nums">{extracted.expected_price_per_kg ? formatINR(extracted.expected_price_per_kg) : '—'}</dd></div>
-              <div><dt className="text-slate-500">Quality (Declared)</dt><dd className="font-bold">{extracted.quality_description || '—'}</dd></div>
-            </dl>
-            {extracted.deal_id && (
-              <Link to={`/conference/${extracted.deal_id}`} className="mt-4 block">
-                <Button size="sm" variant="amber" className="w-full">
-                  Join 3-Way Conference Audio Room ({extracted.deal_token_code}) →
-                </Button>
-              </Link>
-            )}
-          </div>
-
-          {/* Live Dynamic Registered Buyer Recommendations / Honest No-Match Card */}
-          {!isBuyerMode && recommendations && (
-            <div className="rounded-3xl border border-[#dfd9c8] bg-white p-5 dark:border-emerald-900/60 dark:bg-[#111d18]">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-extrabold uppercase tracking-wide text-forest dark:text-emerald-400">
-                  Registered Buyer Matches
-                </h2>
-                <span className="rounded-full bg-forest/10 px-2 py-0.5 text-[10px] font-bold text-forest">
-                  {recommendations.recommended_buyers?.length || 0} / {recommendations.diagnostics?.total_registered_buyers ?? 0}
-                </span>
-              </div>
-              {recommendations.recommended_buyers?.length > 0 ? (
-                <div className="mt-3 space-y-2">
-                  {recommendations.recommended_buyers.map((b: any) => (
-                    <div key={b.buyer_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sage-light/70 bg-canvas p-3 text-xs dark:border-emerald-900 dark:bg-[#0b1411]">
-                      <div className="min-w-0">
-                        <p className="font-extrabold truncate">{b.business_name}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {b.required_crop} • Cap {formatKg(b.purchase_capacity_kg)} {b.max_price_per_kg ? `• ≤ ₹${b.max_price_per_kg}/kg` : ''}
-                        </p>
-                      </div>
-                      {b.proposal_status ? (
-                        <StatusBadge status={b.proposal_status} />
-                      ) : (
-                        <Button
-                          size="sm"
-                          onClick={async () => {
-                            try {
-                              await apiFetch('/api/proposals', {
-                                method: 'POST',
-                                body: JSON.stringify({ lot_id: recommendations.lot_id, buyer_ids: [b.buyer_id] }),
-                              });
-                              pushToast(`Proposal sent to ${b.business_name}!`, 'success');
-                              const snap = sessionId ? await apiFetch(`/api/voice/session/${sessionId}`).catch(() => null) : null;
-                              if (snap?.recommendations) setRecommendations(snap.recommendations);
-                              if (snap?.auction) setAuctionData(snap.auction);
-                            } catch (err: any) {
-                              pushToast(err.message || 'Could not send proposal', 'error');
-                            }
-                          }}
-                        >
-                          Send Proposal
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                  <p className="font-bold">
-                    No registered buyer currently buys {recommendations.lot_summary?.crop_name} ({formatKg(recommendations.lot_summary?.quantity_kg || 0)}).
-                  </p>
-                  <p className="mt-1 text-[11px]">
-                    Reason: <strong>{String(recommendations.diagnostics?.no_match_reason || 'crop_mismatch').replace(/_/g, ' ')}</strong>.
-                    Checked <strong>{recommendations.diagnostics?.total_registered_buyers ?? 0}</strong> registered buyers.
-                  </p>
-                  <p className="mt-1 text-[11px]">
-                    Register a Buyer with <strong>{recommendations.lot_summary?.crop_name}</strong> in Purchasing Requirements (or edit an existing buyer&apos;s Purchasing Profile in Buyer Dashboard), then refresh.
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Link to="/register" className="font-bold text-forest underline">Register Buyer</Link>
-                    <Link to="/farmer" className="font-bold text-forest underline">Open Recommendations &amp; Diagnostics</Link>
+        {/* CONTEXTUAL CARDS: FPO Inventory / Buyer Matches / Live Auction */}
+        <div className="mt-7 grid w-full max-w-4xl gap-4 sm:grid-cols-2">
+          {isFpoMode && fpoInventory.length > 0 && (
+            <div className="rounded-2xl border-2 border-[#E88B59] bg-[#FDEEE5]/70 p-4">
+              <p className="font-display text-sm font-bold text-[#9C4C22]">Your FPO Collective Inventory</p>
+              <div className="mt-2 space-y-2 text-xs">
+                {fpoInventory.map((g: any, idx: number) => (
+                  <div key={idx} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 font-bold">
+                    <span>{g.crop_name} — {g.variety_name || 'Standard'} ({g.contributing_farmers_count} farmers)</span>
+                    <span className="text-[#C46838] tabular-nums">{formatKg(g.total_authorised_kg || 0)}</span>
                   </div>
-                </div>
-              )}
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Real Live Auction & Buyer Voice Tabs */}
+          {!isBuyerMode && recommendations?.recommended_buyers?.length > 0 && (
+            <div className="rounded-2xl border-2 border-[#76B947] bg-[#E8F2DC]/80 p-4">
+              <p className="font-display text-sm font-bold text-[#367C39]">
+                {recommendations.recommended_buyers.length} Matching Buyer(s) Found!
+              </p>
+              <div className="mt-2 space-y-2">
+                {recommendations.recommended_buyers.map((b: any) => (
+                  <div key={b.buyer_id} className="flex items-center justify-between gap-2 rounded-xl bg-white p-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-extrabold text-[#283B2A]">{b.business_name}</p>
+                      <p className="text-[#5F705D]">{b.required_crop} • {formatKg(b.purchase_capacity_kg)}</p>
+                    </div>
+                    {b.proposal_status ? (
+                      <StatusBadge status={b.proposal_status} />
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          try {
+                            await apiFetch('/api/proposals', {
+                              method: 'POST',
+                              body: JSON.stringify({ lot_id: recommendations.lot_id, buyer_ids: [b.buyer_id] }),
+                            });
+                            pushToast(`Sent to ${b.business_name}!`, 'success');
+                            const snap = sessionId ? await apiFetch(`/api/voice/session/${sessionId}`).catch(() => null) : null;
+                            if (snap?.recommendations) setRecommendations(snap.recommendations);
+                            if (snap?.auction) setAuctionData(snap.auction);
+                          } catch (err: any) {
+                            pushToast(err.message, 'error');
+                          }
+                        }}
+                      >
+                        Send
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {auctionData && (
-            <div className="rounded-3xl border border-forest/40 bg-forest-soft/50 p-5 dark:border-emerald-700 dark:bg-emerald-950/40">
+            <div className="rounded-2xl border-2 border-[#69C9E8] bg-[#E6F6FC]/80 p-4">
               <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase text-forest dark:text-emerald-300">
-                  <Gavel className="h-3.5 w-3.5" /> {auctionData.auction_code}
+                <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-[#2881A1]">
+                  <Gavel className="h-4 w-4" /> {auctionData.auction_code}
                 </span>
                 <StatusBadge status={auctionData.status} />
               </div>
-              <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                Open independent buyer voice tabs below to submit real bids:
-              </p>
-              <div className="mt-2.5 space-y-1.5">
+              <div className="mt-2 space-y-1.5 text-xs">
                 {(auctionData.matched_buyers || []).map((b: any) => (
-                  <div key={b.buyer_id} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs dark:bg-[#111d18]">
-                    <span className="font-bold truncate">{b.name}</span>
-                    <Link
-                      to={`/voice/buyer/${auctionData.id}/${b.buyer_id}`}
-                      target="_blank"
-                      className="inline-flex shrink-0 items-center gap-1 font-bold text-forest hover:underline dark:text-emerald-300"
-                    >
+                  <div key={b.buyer_id} className="flex items-center justify-between rounded-xl bg-white px-3 py-2">
+                    <span className="truncate font-bold text-[#283B2A]">{b.name}</span>
+                    <Link to={`/voice/buyer/${auctionData.id}/${b.buyer_id}`} target="_blank" className="inline-flex items-center gap-1 font-extrabold text-[#2881A1] hover:underline">
                       Buyer Voice <ExternalLink className="h-3 w-3" />
                     </Link>
                   </div>
                 ))}
-              </div>
-              {(auctionData.rankings || []).length > 0 && (
-                <div className="mt-3 space-y-1 border-t border-sage-light pt-2.5 text-xs">
-                  <p className="font-bold text-forest">Live Net-Ranked Bids ({auctionData.rankings.length}):</p>
-                  {auctionData.rankings.map((r: any) => (
-                    <div key={r.bid_id} className="flex justify-between">
-                      <span>#{r.rank} {r.buyer_name}</span>
-                      <span className="font-extrabold tabular-nums">{formatINR(r.net_amount)}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Live Transcript */}
-          <div className="flex flex-1 flex-col rounded-3xl border border-[#dfd9c8] bg-white p-5 dark:border-emerald-900/60 dark:bg-[#111d18]">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide text-charcoal dark:text-white">
-              Conversation Transcript
-            </h2>
-            <div className="mt-3 h-52 flex-1 space-y-2.5 overflow-y-auto pr-1">
-              {transcript.length === 0 ? (
-                <p className="py-12 text-center text-xs text-slate-500">Transcript appears live as you speak.</p>
-              ) : (
-                transcript.map((m, idx) => (
-                  <div key={idx} className={`flex ${m.speaker === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    <div
-                      className={`max-w-[90%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed telugu-text ${
-                        m.speaker === 'user'
-                          ? 'bg-forest text-white'
-                          : 'border border-[#dfd9c8] bg-canvas text-charcoal dark:border-emerald-900 dark:bg-[#0b1411] dark:text-slate-100'
-                      }`}
-                    >
-                      {m.text}
-                      {m.tools && m.tools.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {m.tools.map((tn, i) => (
-                            <span key={i} className="rounded bg-forest/15 px-1.5 py-0.5 font-mono text-[9px] text-forest dark:text-emerald-300">
-                              ⚙ {tn}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                {(auctionData.rankings || []).map((r: any) => (
+                  <div key={r.bid_id} className="flex justify-between rounded-xl bg-[#FFF6DC] px-3 py-1.5 font-extrabold text-[#283B2A]">
+                    <span>#{r.rank} {r.buyer_name}</span>
+                    <span className="tabular-nums">{formatINR(r.net_amount)}</span>
                   </div>
-                ))
-              )}
-              <div ref={endRef} />
-            </div>
-          </div>
-
-          {/* Tool Execution Audit Log */}
-          {toolLog.length > 0 && (
-            <div className="rounded-2xl border border-[#dfd9c8] bg-white/80 p-4 dark:border-emerald-900/60 dark:bg-[#111d18]">
-              <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase text-amberwarm">
-                <Wrench className="h-3.5 w-3.5" /> Real Backend Tool Calls Executed
-              </p>
-              <div className="max-h-24 space-y-1 overflow-y-auto font-mono text-[10px] text-slate-600 dark:text-slate-300">
-                {toolLog.map((t, i) => (
-                  <div key={i}>• {t.name}({JSON.stringify(t.args).slice(0, 60)})</div>
                 ))}
               </div>
             </div>
           )}
-        </aside>
+        </div>
+
+        {/* COLLAPSIBLE CONVERSATION HISTORY & DEMO DIAGNOSTICS */}
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          {transcript.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowHistory((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D4E3C3] bg-white px-4 py-1.5 text-xs font-extrabold text-[#5F705D] hover:text-[#283B2A]"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              Chat History ({transcript.length})
+              {showHistory ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDiag((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D4E3C3] bg-white px-4 py-1.5 text-xs font-extrabold text-[#5F705D] hover:text-[#283B2A]"
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            Demo Diagnostics
+            {showDiag ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+
+        {showHistory && (
+          <div className="mt-4 max-h-64 w-full max-w-2xl space-y-2 overflow-y-auto rounded-2xl border-2 border-[#D4E3C3] bg-white p-4">
+            {transcript.map((m, idx) => (
+              <div key={idx} className={`flex ${m.speaker === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div
+                  className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm font-semibold telugu-text ${
+                    m.speaker === 'user'
+                      ? 'bg-[#69C9E8] text-[#15251F]'
+                      : 'border-2 border-[#D4E3C3] bg-[#FFF9EC] text-[#283B2A]'
+                  }`}
+                >
+                  {m.text}
+                </div>
+              </div>
+            ))}
+            <div ref={endRef} />
+          </div>
+        )}
+
+        {showDiag && (
+          <div className="mt-3 w-full max-w-2xl rounded-2xl border-2 border-[#D4E3C3] bg-white p-4 text-xs text-[#5F705D]">
+            <p className="font-extrabold text-[#283B2A]">Developer / Demo Diagnostics</p>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]">
+              <span>Session: {sessionCode || '—'}</span>
+              <span>Sync: {wsConnected ? 'connected' : 'reconnecting'}</span>
+              <span>STT: {engines.stt}</span>
+              <span>LLM: {engines.llm}</span>
+              <span>TTS: {engines.tts}</span>
+            </div>
+            {toolLog.length > 0 && (
+              <div className="mt-2 border-t border-[#E8F2DC] pt-2 font-mono text-[10px]">
+                {toolLog.slice(0, 5).map((t, i) => (
+                  <div key={i}>• {t.name}({JSON.stringify(t.args).slice(0, 60)})</div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </main>
     </div>
   );

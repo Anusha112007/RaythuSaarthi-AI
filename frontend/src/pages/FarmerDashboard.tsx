@@ -16,6 +16,7 @@ import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { RecommendationsPanel } from '../components/RecommendationsPanel';
+import { RythuBotCharacter } from '../components/RythuBot';
 import { VerificationBadge, VerificationStatusPanel } from '../components/VerificationBadge';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, downloadPdfWithAuth, formatINR, formatKg } from '../services/api';
@@ -261,20 +262,23 @@ export const FarmerDashboard: React.FC = () => {
               <RecommendationsPanel lots={lots} onProposalSent={loadAll} />
 
               <div className="grid gap-4 md:grid-cols-2">
-                <Card className="flex flex-col justify-between bg-forest text-white dark:bg-forest">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-200">Voice-First Selling</p>
-                    <h2 className="mt-2 text-2xl font-extrabold">{t('startVoiceCall')}</h2>
-                    <p className="mt-2 text-sm text-emerald-100">Speak in Telugu or English to list produce and review net buyer offers.</p>
+                <Card className="flex flex-col justify-between border-2 border-[#76B947] bg-[#E8F2DC]/70">
+                  <div className="flex items-start gap-4">
+                    <RythuBotCharacter state="greeting" variant="farmer" size="sm" className="shrink-0" />
+                    <div>
+                      <span className="inline-flex rounded-full bg-[#367C39] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">RythuBot Voice Selling</span>
+                      <h2 className="mt-1.5 font-display text-2xl font-bold text-[#283B2A]">{t('startVoiceCall')}</h2>
+                      <p className="mt-1 text-sm font-semibold text-[#5F705D]">Speak in Telugu or English to list produce and review net buyer offers.</p>
+                    </div>
                   </div>
                   <div className="mt-5 flex flex-wrap gap-3">
                     <Link to="/voice">
-                      <Button variant="amber" size="md">
+                      <Button variant="primary" size="md">
                         <Mic className="h-4 w-4" />
-                        {voiceSession ? `Resume Voice Broker (${voiceSession.unread_events?.length || 0} new)` : t('startVoiceCall')}
+                        {voiceSession ? `Resume RythuBot (${voiceSession.unread_events?.length || 0} new)` : t('startVoiceCall')}
                       </Button>
                     </Link>
-                    <Button variant="outline" className="border-white/40 text-white hover:bg-white/10" onClick={() => setTab('create')}>
+                    <Button variant="outline" onClick={() => setTab('create')}>
                       + Create via Form
                     </Button>
                   </div>

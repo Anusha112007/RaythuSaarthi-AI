@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button, Card, Modal, StatusBadge } from './UI';
+import { RythuBotEmptyState } from './RythuBot';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg } from '../services/api';
 
@@ -160,11 +161,16 @@ export const RecommendationsPanel: React.FC<Props> = ({ lots, onProposalSent }) 
 
       {/* Empty / No-Match Honest Diagnostic Reason */}
       {!data?.has_lot ? (
-        <div className="mt-4 rounded-xl bg-canvas p-4 text-sm text-slate-600 dark:bg-[#0e1714] dark:text-slate-300">
-          Create or confirm a crop listing (via form or Voice Agent) to automatically discover matching registered buyers.
+        <div className="mt-4">
+          <RythuBotEmptyState
+            state="searching_buyers"
+            variant="farmer"
+            title="Ready to match verified buyers"
+            description="Create or confirm a crop listing (via form or RythuBot Voice) to automatically discover compatible registered buyers."
+          />
         </div>
       ) : recs.length === 0 ? (
-        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="mt-4 rounded-2xl border-2 border-[#F4C95D] bg-[#FFF6DC] p-4 text-xs text-[#283B2A]">
           <p className="font-bold">No compatible registered buyers found for {data.lot_summary?.variety_name} ({formatKg(data.lot_summary?.quantity_kg || 0)}).</p>
           <p className="mt-1">
             Reason: <strong>{diag?.no_match_reason?.replace(/_/g, ' ') || 'no compatible buyers'}</strong>.

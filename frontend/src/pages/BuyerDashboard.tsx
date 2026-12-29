@@ -13,6 +13,7 @@ import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { BuyerPurchasingProfileCard, IncomingProposalsCard } from '../components/BuyerPurchasingPanel';
+import { RythuBotCharacter } from '../components/RythuBot';
 import { VerificationStatusPanel } from '../components/VerificationBadge';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg } from '../services/api';
@@ -238,6 +239,19 @@ export const BuyerDashboard: React.FC = () => {
           {tab === 'overview' && (
             <div className="space-y-6">
               <VerificationStatusPanel role="buyer" onStatusChange={loadAll} />
+              <Card className="flex flex-wrap items-center justify-between gap-4 border-2 border-[#69C9E8] bg-[#E6F6FC]/70">
+                <div className="flex items-center gap-4">
+                  <RythuBotCharacter state="greeting" variant="buyer" size="sm" className="shrink-0" />
+                  <div>
+                    <span className="inline-flex rounded-full bg-[#3FA3C6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Buyer RythuBot</span>
+                    <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">Smart Crop Procurement</h2>
+                    <p className="text-xs font-semibold text-[#5F705D]">Tell RythuBot your required crop, quantity &amp; budget to receive verified Farmer and FPO proposals.</p>
+                  </div>
+                </div>
+                <Link to="/voice?role=buyer">
+                  <Button variant="blue" size="sm">Talk to Buyer RythuBot</Button>
+                </Link>
+              </Card>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard label="Verification" value={buyer?.verification_status.toUpperCase() || '—'} icon={<ShieldCheck className="h-5 w-5" />} />
                 <StatCard

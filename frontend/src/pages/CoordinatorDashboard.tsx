@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
+import { RythuBotCharacter } from '../components/RythuBot';
+import { AgriculturalIllustration } from '../components/AgriculturalIllustration';
 import { openPrivateDocument, VerificationBadge } from '../components/VerificationBadge';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { useApp } from '../contexts/AppContext';
@@ -389,22 +391,28 @@ export const CoordinatorDashboard: React.FC = () => {
                   </ol>
                 </Card>
 
-                <Card className="flex flex-col justify-between bg-forest text-white dark:bg-forest">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-200">Quick Actions</p>
-                    <h2 className="mt-2 text-xl font-extrabold">Coordinate Your Farmers</h2>
-                    <p className="mt-1 text-sm text-emerald-100">Create crop lots, pool harvests for better bulk prices, and connect with registered buyers.</p>
+                <Card className="flex flex-col justify-between border-2 border-[#E88B59] bg-[#FDEEE5]/70">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <RythuBotCharacter state="greeting" variant="fpo" size="sm" className="shrink-0" />
+                      <div>
+                        <span className="inline-flex rounded-full bg-[#E88B59] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">FPO RythuBot</span>
+                        <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">Coordinate Your Farmers</h2>
+                        <p className="mt-1 text-xs font-semibold text-[#5F705D]">Pool authorised harvests for stronger bulk prices &amp; connect with verified buyers.</p>
+                      </div>
+                    </div>
+                    <AgriculturalIllustration name="warehouse" className="hidden h-14 w-16 shrink-0 sm:block" />
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Link to="/voice?role=fpo">
-                      <Button variant="amber" size="sm">
-                        <Mic className="h-4 w-4" /> FPO AI Voice Agent
+                      <Button variant="purple" size="sm">
+                        <Mic className="h-4 w-4" /> FPO RythuBot Voice
                       </Button>
                     </Link>
-                    <Button variant="outline" size="sm" className="border-white/40 text-white hover:bg-white/10" onClick={() => { setTab('lots'); setCreateLotOpen(true); }} disabled={farmers.length === 0}>
+                    <Button variant="outline" size="sm" onClick={() => { setTab('lots'); setCreateLotOpen(true); }} disabled={farmers.length === 0}>
                       <Plus className="h-4 w-4" /> Create Crop Lot
                     </Button>
-                    <Button variant="outline" size="sm" className="border-white/40 text-white hover:bg-white/10" onClick={() => setTab('pools')}>
+                    <Button variant="outline" size="sm" onClick={() => setTab('pools')}>
                       <Layers className="h-4 w-4" /> Pool Bulk Lots
                     </Button>
                   </div>

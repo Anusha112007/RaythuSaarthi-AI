@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowLeft, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, Globe, ShieldAlert } from 'lucide-react';
+import { RythuBotCharacter } from '../components/RythuBot';
+import { AgriculturalIllustration } from '../components/AgriculturalIllustration';
 import { useApp } from '../contexts/AppContext';
 import { BrandLogo, Button, Card } from '../components/UI';
 import { apiFetch } from '../services/api';
@@ -51,9 +53,10 @@ function roleHome(role: string) {
 }
 
 export const LoginPage: React.FC = () => {
-  const { login, pushToast } = useApp();
+  const { login, pushToast, lang, setLang } = useApp();
   const navigate = useNavigate();
   const [err, setErr] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const {
     register,
     handleSubmit,
@@ -72,53 +75,76 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 py-10 dark:bg-[#0e1714]">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#FFF9EC] px-4 py-8">
       <div className="mb-6 flex w-full max-w-md items-center justify-between">
         <Link to="/"><BrandLogo /></Link>
-        <Link to="/" className="inline-flex items-center gap-1 text-xs font-semibold text-forest hover:underline">
-          <ArrowLeft className="h-3.5 w-3.5" /> Back Home
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'en' ? 'te' : 'en')}
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-[#D4E3C3] bg-white px-2.5 py-1 text-xs font-extrabold text-[#283B2A]"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#367C39]" />
+            {lang === 'en' ? 'తెలుగు' : 'EN'}
+          </button>
+          <Link to="/" className="inline-flex items-center gap-1 text-xs font-extrabold text-[#5F705D] hover:text-[#283B2A]">
+            <ArrowLeft className="h-3.5 w-3.5" /> Home
+          </Link>
+        </div>
       </div>
 
-      <Card className="w-full max-w-md p-6">
-        <h1 className="text-2xl font-extrabold text-charcoal dark:text-white">Sign in to RythuBid AI</h1>
-        <p className="mt-1 text-sm text-slate-500">Access your Farmer, Buyer, Coordinator, or Admin workspace.</p>
+      <Card className="w-full max-w-md p-6 sm:p-8">
+        <div className="mb-3 flex flex-col items-center text-center">
+          <RythuBotCharacter state={err ? 'error' : 'greeting'} size="sm" />
+          <h1 className="mt-2 font-display text-2xl font-bold text-[#283B2A]">Welcome back!</h1>
+          <p className="mt-1 text-sm font-semibold text-[#5F705D]">Sign in to continue to RythuBid AI.</p>
+        </div>
 
         {err && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+          <div className="mt-4 flex items-center gap-2 rounded-2xl border-2 border-[#D9534F] bg-[#FDECEC] p-3 text-xs font-bold text-[#8C2623]">
             <ShieldAlert className="h-4 w-4 shrink-0" /> {err}
           </div>
         )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Phone or Email</label>
-            <input {...register('identifier')} placeholder="farmer@rythusaarathi.demo or phone" className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-            {errors.identifier && <p className="mt-1 text-xs text-red-600">{errors.identifier.message}</p>}
+            <label className="mb-1 block text-xs font-extrabold text-[#283B2A]">Phone or Email</label>
+            <input {...register('identifier')} placeholder="Enter registered phone or email" className="w-full rounded-2xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-4 py-3 text-sm font-semibold transition focus:border-[#76B947] focus:bg-white" />
+            {errors.identifier && <p className="mt-1 text-xs font-bold text-[#D9534F]">{errors.identifier.message}</p>}
           </div>
           <div>
-            <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Password</label>
-            <input type="password" {...register('password')} placeholder="••••••••" className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-            {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
+            <label className="mb-1 block text-xs font-extrabold text-[#283B2A]">Password</label>
+            <div className="relative">
+              <input type={showPw ? 'text' : 'password'} {...register('password')} placeholder="••••••••" className="w-full rounded-2xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-4 py-3 pr-11 text-sm font-semibold transition focus:border-[#76B947] focus:bg-white" />
+              <button
+                type="button"
+                onClick={() => setShowPw((v) => !v)}
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#5F705D] hover:text-[#283B2A]"
+              >
+                {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {errors.password && <p className="mt-1 text-xs font-bold text-[#D9534F]">{errors.password.message}</p>}
           </div>
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
+          <Button type="submit" size="lg" variant="primary" className="w-full uppercase tracking-wider" disabled={isSubmitting}>
             {isSubmitting ? 'Signing in...' : 'Sign In'}
           </Button>
         </form>
 
-        <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
-          <p className="font-bold">Real Registered Accounts Only</p>
-          <p className="mt-0.5 text-[11px] text-emerald-900/90 dark:text-emerald-300">
-            Matching works strictly between real registered Farmers and Buyers.
+        <div className="mt-5 rounded-2xl border-2 border-[#76B947]/40 bg-[#E8F2DC]/70 p-3 text-center text-xs text-[#367C39]">
+          <p className="font-extrabold">Real Registered Accounts Only</p>
+          <p className="mt-0.5 font-semibold opacity-90">
+            Verified Farmers, FPOs and Buyers connect directly.
           </p>
         </div>
 
-        <p className="mt-4 text-center text-xs text-slate-600 dark:text-slate-400">
-          New to RythuBid AI?{' '}
-          <Link to="/register" className="font-bold text-forest hover:underline">Create an account</Link>
+        <p className="mt-4 text-center text-sm font-bold text-[#5F705D]">
+          New here?{' '}
+          <Link to="/register" className="text-[#367C39] hover:underline">Create an account</Link>
         </p>
-        <p className="mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">
-          Joining under an FPO? Open <strong>Create an account</strong> → select <strong>Farmer</strong> → <strong>Under FPO</strong>.
+        <p className="mt-1 text-center text-[11px] font-semibold text-[#5F705D]">
+          Joining under an FPO? Open <strong>Create an account → Farmer → Under FPO</strong>.
         </p>
       </Card>
     </div>
@@ -245,17 +271,50 @@ export const RegisterPage: React.FC = () => {
         <Link to="/login" className="text-xs font-semibold text-forest hover:underline">Already have an account?</Link>
       </div>
       <Card className="w-full max-w-lg p-6">
-        <h1 className="text-2xl font-extrabold text-charcoal dark:text-white">Create RythuBid AI Account</h1>
-        <p className="mt-1 text-sm text-slate-500">Join as a farmer, buyer, or FPO coordinator.</p>
-        {err && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">{err}</div>}
+        <div className="flex items-center gap-3">
+          <RythuBotCharacter
+            state={err ? 'error' : 'greeting'}
+            variant={role === 'buyer' ? 'buyer' : role === 'fpo_coordinator' ? 'fpo' : 'farmer'}
+            size="xs"
+            className="shrink-0"
+          />
+          <div>
+            <h1 className="font-display text-2xl font-bold text-[#283B2A] dark:text-white">Create RythuBid AI Account</h1>
+            <p className="text-sm font-semibold text-[#5F705D]">Join as a farmer, buyer, or FPO coordinator.</p>
+          </div>
+        </div>
+        {err && <div className="mt-4 rounded-xl border-2 border-[#D9534F] bg-[#FDECEC] p-3 text-xs font-bold text-[#8C2623]">{err}</div>}
         <form onSubmit={handleSubmit(onSubmit)} className="mt-5 grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-bold uppercase text-slate-600">Role</label>
-            <select {...register('role')} className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]">
-              <option value="farmer">Farmer (రైతు)</option>
-              <option value="buyer">Buyer / Trader / Processor</option>
-              <option value="fpo_coordinator">FPO / Field Coordinator</option>
-            </select>
+            <label className="mb-2 block text-xs font-extrabold text-[#283B2A]">Choose your role</label>
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                { id: 'farmer', label: 'Farmer', sub: 'Sell crops', art: 'farmer_field' as const, activeCls: 'border-[#76B947] bg-[#E8F2DC] text-[#367C39]', badgeCls: 'bg-[#76B947]' },
+                { id: 'buyer', label: 'Buyer', sub: 'Source produce', art: 'buyer_trader' as const, activeCls: 'border-[#69C9E8] bg-[#E6F6FC] text-[#2881A1]', badgeCls: 'bg-[#3FA3C6]' },
+                { id: 'fpo_coordinator', label: 'FPO', sub: 'Pool & verify', art: 'fpo_group' as const, activeCls: 'border-[#E88B59] bg-[#FDEEE5] text-[#C46838]', badgeCls: 'bg-[#E88B59]' },
+              ].map(({ id, label, sub, art, activeCls, badgeCls }) => {
+                const active = role === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setValue('role', id as any, { shouldValidate: true })}
+                    className={`relative flex flex-col items-center rounded-2xl border-2 p-2.5 text-center transition ${
+                      active ? `${activeCls} shadow-subtle` : 'border-[#D4E3C3] bg-white text-[#283B2A] hover:bg-[#FFF9EC]'
+                    }`}
+                  >
+                    {active && (
+                      <span className={`absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full ${badgeCls} text-white`}>
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                    )}
+                    <AgriculturalIllustration name={art} className="h-12 w-14" label={label} />
+                    <span className="mt-1 font-display text-sm font-bold">{label}</span>
+                    <span className="text-[10px] font-bold opacity-75">{sub}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div>
             <label className="mb-1 block text-xs font-bold uppercase text-slate-600">Full Name</label>

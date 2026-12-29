@@ -25,6 +25,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { VoiceOrb, AgentStage, AudioWaveformBars } from '../components/VoiceOrb';
+import { RythuBotCelebration } from '../components/RythuBot';
 import { Button, Card, StatusBadge } from '../components/UI';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, API_BASE, downloadPdfWithAuth, formatINR, formatKg, getToken } from '../services/api';
@@ -740,7 +741,7 @@ export const ConferenceRoomPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f7f4ec] text-sm font-bold text-forest dark:bg-[#0b1411]">
+      <div className="flex min-h-screen items-center justify-center bg-white text-sm font-extrabold text-[#76B947]">
         Loading 3-Way Conference Room...
       </div>
     );
@@ -748,10 +749,10 @@ export const ConferenceRoomPage: React.FC = () => {
 
   if (!conf) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#f7f4ec] p-6 text-center dark:bg-[#0b1411]">
-        <AlertTriangle className="h-10 w-10 text-amber-600" />
-        <h1 className="text-xl font-extrabold">Conference Room Unavailable</h1>
-        <p className="max-w-md text-sm text-slate-600 dark:text-slate-400">{errorMsg || 'Room not found.'}</p>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-white p-6 text-center text-[#283B2A]">
+        <AlertTriangle className="h-10 w-10 text-[#E88B59]" />
+        <h1 className="font-display text-xl font-bold">Conference Room Unavailable</h1>
+        <p className="max-w-md text-sm font-semibold text-[#5F705D]">{errorMsg || 'Room not found.'}</p>
         <Link to="/live">
           <Button>
             <ArrowLeft className="h-4 w-4" /> Back to Live Auctions
@@ -767,38 +768,38 @@ export const ConferenceRoomPage: React.FC = () => {
   const buyerSpeaking = recording && activeRole === 'buyer';
 
   return (
-    <div className="min-h-screen bg-[#f7f4ec] text-[#12261e] dark:bg-[#0b1411] dark:text-slate-100">
+    <div className="min-h-screen bg-[#FFF9EC] text-[#283B2A]">
       <div ref={remoteAudioBoxRef} className="hidden" />
       <audio ref={ttsAudioRef} className="hidden" />
 
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-sage-light/70 bg-white/95 backdrop-blur dark:border-emerald-900 dark:bg-[#0e1714]/95">
+      {/* Bright Friendly Top Bar */}
+      <header className="sticky top-0 z-30 border-b-2 border-[#D4E3C3] bg-white">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <Link
               to={user?.role === 'buyer' ? '/buyer' : user?.role === 'farmer' ? '/farmer' : '/live'}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-emerald-950"
+              className="rounded-xl border-2 border-[#D4E3C3] bg-white p-2 text-[#283B2A] hover:bg-[#FFF9EC]"
               title="Back to dashboard"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-extrabold tracking-tight text-forest dark:text-emerald-400">RythuBid AI</span>
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold dark:bg-emerald-950">
+                <span className="font-display text-lg font-bold tracking-tight text-[#283B2A]">rythu<span className="text-[#76B947]">bid</span></span>
+                <span className="rounded-xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-2 py-0.5 font-mono text-xs font-extrabold text-[#283B2A]">
                   {conf.conference_code}
                 </span>
                 <StatusBadge status={conf.status} />
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 tabular-nums">
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#5F705D] tabular-nums">
                   <Clock className="h-3.5 w-3.5" /> {formatDuration(elapsedSec)}
                 </span>
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${wsConnected ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-amber-100 text-amber-800'}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'bg-emerald-600' : 'bg-amber-600'}`} />
+                <span className={`inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-0.5 text-[10px] font-extrabold ${wsConnected ? 'border-[#76B947] bg-[#E8F2DC] text-[#367C39]' : 'border-[#F4C95D] bg-[#FFF6DC] text-[#8A6510]'}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${wsConnected ? 'bg-[#76B947]' : 'bg-[#E88B59]'}`} />
                   {wsConnected ? 'Sync Live' : 'Reconnecting'}
                 </span>
               </div>
               {conf.auction_code && (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] font-bold text-[#5F705D]">
                   Auction {conf.auction_code} {conf.call_request_code ? `• Request ${conf.call_request_code}` : ''}
                 </p>
               )}
@@ -807,12 +808,12 @@ export const ConferenceRoomPage: React.FC = () => {
 
           {/* Mode Selector (clearly separating Real vs Single Laptop Demo) */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-sage-light bg-canvas p-1 dark:border-emerald-800 dark:bg-[#0b1411]">
+            <div className="inline-flex rounded-2xl border-2 border-[#D4E3C3] bg-[#FFF9EC] p-1">
               <button
                 type="button"
                 onClick={() => handleModeSwitch('single_laptop_demo')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  isDemoMode ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                  isDemoMode ? 'border-b-[3px] border-[#C46838] bg-[#E88B59] text-white' : 'text-[#5F705D] hover:text-[#283B2A]'
                 }`}
               >
                 <Laptop className="h-3.5 w-3.5" /> Single Laptop Demo Mode
@@ -820,8 +821,8 @@ export const ConferenceRoomPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleModeSwitch('real')}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  !isDemoMode ? 'bg-forest text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+                  !isDemoMode ? 'border-b-[3px] border-[#5A9532] bg-[#76B947] text-white' : 'text-[#5F705D] hover:text-[#283B2A]'
                 }`}
               >
                 <Radio className="h-3.5 w-3.5" /> Real Multi-Participant
@@ -831,7 +832,7 @@ export const ConferenceRoomPage: React.FC = () => {
               value={language}
               onChange={(e) => setLanguage(e.target.value as 'te' | 'en')}
               aria-label="Language"
-              className="rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs font-bold dark:border-emerald-800 dark:bg-[#0e1714]"
+              className="rounded-xl border-2 border-[#D4E3C3] bg-white px-2.5 py-1.5 text-xs font-extrabold text-[#283B2A]"
             >
               <option value="te">తెలుగు (Telugu)</option>
               <option value="en">English</option>
@@ -840,74 +841,74 @@ export const ConferenceRoomPage: React.FC = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 text-[#283B2A] sm:px-6">
         {/* Honest Mode Banner */}
         {isDemoMode ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            <span className="flex items-center gap-2 font-semibold">
-              <Laptop className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
-              <strong>Single Laptop Demo Mode</strong> — One presenter operates both Farmer &amp; Buyer roles with one microphone using real STT, real AI mediation, real DB persistence, and separate confirmations. This does NOT transmit audio across separate devices.
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#F4C95D] bg-[#FFF6DC] px-4 py-2.5 text-xs font-bold text-[#6E500A]">
+            <span className="flex items-center gap-2">
+              <Laptop className="h-4 w-4 shrink-0 text-[#E88B59]" />
+              <span><strong>Single Laptop Demo Mode</strong> — One presenter operates both {sellerShort} &amp; Buyer roles with one microphone using real STT, real AI mediation, real DB persistence, and separate confirmations. This does NOT transmit audio across separate devices.</span>
             </span>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-            <span className="flex items-center gap-2 font-semibold">
-              <Radio className="h-4 w-4 shrink-0 text-forest dark:text-emerald-400" />
-              <strong>Real Multi-Participant WebRTC Room</strong> ({conf.livekit_room}) — Share this URL across separate tabs/devices. Connection indicators reflect actual LiveKit participants only.
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#76B947] bg-[#E8F2DC] px-4 py-2.5 text-xs font-bold text-[#367C39]">
+            <span className="flex items-center gap-2">
+              <Radio className="h-4 w-4 shrink-0 text-[#76B947]" />
+              <span><strong>Real Multi-Participant WebRTC Room</strong> ({conf.livekit_room}) — Share this URL across separate tabs/devices. Connection indicators reflect actual LiveKit participants only.</span>
             </span>
           </div>
         )}
 
         {errorMsg && (
-          <div className="flex items-start justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+          <div className="flex items-start justify-between gap-3 rounded-2xl border-2 border-[#D9534F] bg-[#FDECEC] px-4 py-3 text-xs font-bold text-[#8C2623]">
             <span className="flex items-start gap-2">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {errorMsg}
             </span>
-            <button onClick={() => setErrorMsg('')} className="font-bold underline">Dismiss</button>
+            <button onClick={() => setErrorMsg('')} className="font-extrabold underline">Dismiss</button>
           </div>
         )}
 
         {/* 3 Participant Cards Row */}
         <section className="grid gap-4 md:grid-cols-3">
           {/* Farmer / FPO Representative Card */}
-          <Card className={`relative transition ${farmerSpeaking ? 'ring-2 ring-emerald-500 shadow-lg' : ''}`}>
+          <Card className={`relative transition ${farmerSpeaking ? 'border-[#76B947] ring-4 ring-[#E8F2DC]' : 'border-[#D4E3C3]'}`}>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                <span className={`inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-0.5 text-[10px] font-extrabold uppercase ${isFpoConf ? 'border-[#E88B59] bg-[#FDEEE5] text-[#8A3EC4]' : 'border-[#76B947] bg-[#E8F2DC] text-[#367C39]'}`}>
                   {isFpoConf ? `FPO Representative (${conf.contributing_farmers_count || 1} farmers)` : 'Farmer'}
                 </span>
-                <h2 className="mt-2 text-lg font-extrabold">{conf.participants.farmer.name}</h2>
-                <p className="text-xs text-slate-500">{conf.participants.farmer.location}</p>
+                <h2 className="mt-2 font-display text-xl font-bold text-[#283B2A]">{conf.participants.farmer.name}</h2>
+                <p className="text-xs font-semibold text-[#5F705D]">{conf.participants.farmer.location}</p>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+              <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
                 isDemoMode
-                  ? activeRole === 'farmer' ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  : farmerRemoteJoined ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  ? activeRole === 'farmer' ? 'bg-[#76B947] text-white' : 'bg-[#FFF9EC] text-[#5F705D]'
+                  : farmerRemoteJoined ? 'bg-[#76B947] text-white' : 'bg-[#FFF9EC] text-[#5F705D]'
               }`}>
                 {isDemoMode ? (activeRole === 'farmer' ? 'Local Role Active' : 'Local Demo Role') : farmerRemoteJoined ? 'Connected' : 'Not Joined'}
               </span>
             </div>
             <div className="mt-4 flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
-                {farmerSpeaking ? <Mic className="h-3.5 w-3.5 animate-pulse text-emerald-600" /> : <MicOff className="h-3.5 w-3.5 text-slate-400" />}
+              <span className="flex items-center gap-1.5 font-extrabold text-[#5F705D]">
+                {farmerSpeaking ? <Mic className="h-3.5 w-3.5 animate-pulse text-[#76B947]" /> : <MicOff className="h-3.5 w-3.5 text-[#93A68D]" />}
                 {farmerSpeaking ? 'Speaking now' : 'Idle / Listening'}
               </span>
               {conf.farmer_confirmed_at && (
-                <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Confirmed
+                <span className="inline-flex items-center gap-1 font-extrabold text-[#367C39]">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#76B947]" /> Confirmed
                 </span>
               )}
             </div>
             {farmerSpeaking && <div className="mt-3"><AudioWaveformBars level={audioLevel} active barCount={16} /></div>}
           </Card>
 
-          {/* AI Broker Center Card */}
-          <Card className="flex flex-col items-center justify-center border-purple-200 bg-gradient-to-b from-white to-purple-50/50 text-center dark:border-purple-900/60 dark:from-[#0f1c18] dark:to-purple-950/20">
-            <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-purple-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-purple-800 dark:bg-purple-950 dark:text-purple-300">
-              <Sparkles className="h-3 w-3" /> AI Broker Mediator
+          {/* AI Broker Center Card — Animated RythuBot AI Broker wearing headset */}
+          <Card className="flex flex-col items-center justify-center border-2 border-[#367C39] bg-white text-center text-[#283B2A]">
+            <span className="mb-2 inline-flex items-center gap-1 rounded-full border-2 border-[#76B947] bg-[#E8F2DC] px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#367C39]">
+              <Sparkles className="h-3 w-3" /> RythuBot AI Broker
             </span>
-            <VoiceOrb stage={aiStage} audioLevel={aiSpeaking ? 0.65 : recording ? audioLevel : 0} size="md" />
-            <p className="mt-3 text-xs font-bold text-purple-900 dark:text-purple-200">
+            <VoiceOrb stage={aiStage} audioLevel={aiSpeaking ? 0.65 : recording ? audioLevel : 0} size="md" accent="broker" />
+            <p className="mt-2 text-xs font-extrabold text-[#283B2A]">
               {aiSpeaking
                 ? 'Speaking aloud (mic paused)'
                 : processing
@@ -916,37 +917,37 @@ export const ConferenceRoomPage: React.FC = () => {
                 ? `Listening to ${activeRole === 'farmer' ? sellerLabel : 'Buyer'}...`
                 : 'Ready — mediating silently'}
             </p>
-            <p className="text-[10px] text-slate-500">Engine: {conf.participants.ai_broker.engine}</p>
+            <p className="mt-0.5 text-[10px] font-bold text-[#5F705D]">Engine: {conf.participants.ai_broker.engine}</p>
           </Card>
 
           {/* Buyer Card */}
-          <Card className={`relative transition ${buyerSpeaking ? 'ring-2 ring-blue-500 shadow-lg' : ''}`}>
+          <Card className={`relative transition ${buyerSpeaking ? 'border-[#69C9E8] ring-4 ring-[#E6F6FC]' : 'border-[#D4E3C3]'}`}>
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                <span className="inline-flex items-center gap-1 rounded-full border-2 border-[#69C9E8] bg-[#E6F6FC] px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-[#3FA3C6]">
                   Buyer
                 </span>
-                <h2 className="mt-2 text-lg font-extrabold">{conf.participants.buyer.name}</h2>
-                <p className="text-xs text-slate-500">
+                <h2 className="mt-2 font-display text-xl font-bold text-[#283B2A]">{conf.participants.buyer.name}</h2>
+                <p className="text-xs font-semibold text-[#5F705D]">
                   {conf.participants.buyer.location} • Reliability {conf.participants.buyer.reliability_score}/100
                 </p>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+              <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
                 isDemoMode
-                  ? activeRole === 'buyer' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                  : buyerRemoteJoined ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  ? activeRole === 'buyer' ? 'bg-[#69C9E8] text-[#15251F]' : 'bg-[#FFF9EC] text-[#5F705D]'
+                  : buyerRemoteJoined ? 'bg-[#69C9E8] text-[#15251F]' : 'bg-[#FFF9EC] text-[#5F705D]'
               }`}>
                 {isDemoMode ? (activeRole === 'buyer' ? 'Local Role Active' : 'Local Demo Role') : buyerRemoteJoined ? 'Connected' : 'Not Joined'}
               </span>
             </div>
             <div className="mt-4 flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 font-semibold text-slate-600 dark:text-slate-300">
-                {buyerSpeaking ? <Mic className="h-3.5 w-3.5 animate-pulse text-blue-600" /> : <MicOff className="h-3.5 w-3.5 text-slate-400" />}
+              <span className="flex items-center gap-1.5 font-extrabold text-[#5F705D]">
+                {buyerSpeaking ? <Mic className="h-3.5 w-3.5 animate-pulse text-[#69C9E8]" /> : <MicOff className="h-3.5 w-3.5 text-[#93A68D]" />}
                 {buyerSpeaking ? 'Speaking now' : 'Idle / Listening'}
               </span>
               {conf.buyer_confirmed_at && (
-                <span className="inline-flex items-center gap-1 font-bold text-blue-700 dark:text-blue-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Confirmed
+                <span className="inline-flex items-center gap-1 font-extrabold text-[#3FA3C6]">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#69C9E8]" /> Confirmed
                 </span>
               )}
             </div>
@@ -956,7 +957,7 @@ export const ConferenceRoomPage: React.FC = () => {
 
         {/* Single Laptop Demo Role-Tagged Mic Controls */}
         {isDemoMode && conf.status !== 'ended' && (
-          <Card className="border-amber-200 bg-white dark:border-emerald-900">
+          <Card className="border-2 border-[#F4C95D] bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <button
@@ -969,10 +970,8 @@ export const ConferenceRoomPage: React.FC = () => {
                       startRecordingForRole('farmer');
                     }
                   }}
-                  className={`inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold transition ${
-                    recording && activeRole === 'farmer'
-                      ? 'bg-emerald-700 text-white ring-4 ring-emerald-200'
-                      : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  className={`inline-flex items-center gap-2 rounded-2xl border-b-[4px] border-[#5A9532] bg-[#76B947] px-6 py-3.5 text-sm font-extrabold uppercase tracking-wide text-white transition active:translate-y-[2px] active:border-b-[2px] disabled:opacity-50 ${
+                    recording && activeRole === 'farmer' ? 'ring-4 ring-[#E8F2DC]' : 'hover:brightness-105'
                   }`}
                 >
                   <Mic className={`h-4 w-4 ${recording && activeRole === 'farmer' ? 'animate-pulse' : ''}`} />
@@ -989,10 +988,8 @@ export const ConferenceRoomPage: React.FC = () => {
                       startRecordingForRole('buyer');
                     }
                   }}
-                  className={`inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold transition ${
-                    recording && activeRole === 'buyer'
-                      ? 'bg-blue-700 text-white ring-4 ring-blue-200'
-                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                  className={`inline-flex items-center gap-2 rounded-2xl border-b-[4px] border-[#3FA3C6] bg-[#69C9E8] px-6 py-3.5 text-sm font-extrabold uppercase tracking-wide text-[#15251F] transition active:translate-y-[2px] active:border-b-[2px] disabled:opacity-50 ${
+                    recording && activeRole === 'buyer' ? 'ring-4 ring-[#E6F6FC]' : 'hover:brightness-105'
                   }`}
                 >
                   <Mic className={`h-4 w-4 ${recording && activeRole === 'buyer' ? 'animate-pulse' : ''}`} />
@@ -1000,19 +997,19 @@ export const ConferenceRoomPage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-semibold">
-                <span className="text-slate-500">Active Role:</span>
+              <div className="flex items-center gap-2 text-xs font-extrabold">
+                <span className="text-[#5F705D]">Active Role:</span>
                 <button
                   type="button"
                   onClick={() => setActiveRole('farmer')}
-                  className={`rounded-lg px-2.5 py-1 font-bold ${activeRole === 'farmer' ? 'bg-emerald-100 text-emerald-800' : 'text-slate-400'}`}
+                  className={`rounded-xl border-2 px-3 py-1 font-extrabold transition ${activeRole === 'farmer' ? 'border-[#76B947] bg-[#E8F2DC] text-[#367C39]' : 'border-transparent text-[#93A68D] hover:text-[#283B2A]'}`}
                 >
                   {sellerShort}
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveRole('buyer')}
-                  className={`rounded-lg px-2.5 py-1 font-bold ${activeRole === 'buyer' ? 'bg-blue-100 text-blue-800' : 'text-slate-400'}`}
+                  className={`rounded-xl border-2 px-3 py-1 font-extrabold transition ${activeRole === 'buyer' ? 'border-[#69C9E8] bg-[#E6F6FC] text-[#3FA3C6]' : 'border-transparent text-[#93A68D] hover:text-[#283B2A]'}`}
                 >
                   Buyer
                 </button>
@@ -1023,11 +1020,11 @@ export const ConferenceRoomPage: React.FC = () => {
 
         {/* Real Mode WebRTC Controls */}
         {!isDemoMode && conf.status !== 'ended' && (
-          <Card className="flex flex-wrap items-center justify-between gap-3 border-emerald-200">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-              <Users className="h-4 w-4 text-forest" />
+          <Card className="flex flex-wrap items-center justify-between gap-3 border-2 border-[#76B947] bg-white">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-[#283B2A]">
+              <Users className="h-4 w-4 text-[#76B947]" />
               <span>LiveKit Connected: <strong>{rtcParticipants.length}</strong></span>
-              <span className="text-slate-400">|</span>
+              <span className="text-[#93A68D]">|</span>
               <span>Remote Audio Tracks: <strong>{remoteAudioTracks}</strong></span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1059,14 +1056,14 @@ export const ConferenceRoomPage: React.FC = () => {
         <div className="grid gap-5 lg:grid-cols-12">
           {/* Shared Live Transcript */}
           <Card className="flex h-[540px] flex-col p-0 lg:col-span-7">
-            <div className="flex items-center justify-between border-b border-sage-light/70 px-5 py-3 dark:border-emerald-900">
+            <div className="flex items-center justify-between border-b-2 border-[#D4E3C3] px-5 py-3">
               <div>
-                <h2 className="text-sm font-extrabold">Shared Live Transcript</h2>
-                <p className="text-[11px] text-slate-500">
-                  Green: Farmer • Blue: Buyer • Purple: AI Broker — persisted in DB across refreshes.
+                <h2 className="font-display text-base font-bold text-[#283B2A]">Shared Live Transcript</h2>
+                <p className="text-[11px] font-semibold text-[#5F705D]">
+                  Green: {sellerShort} • Sky Blue: Buyer • Terracotta: RythuBot AI Broker — persisted in DB across refreshes.
                 </p>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold dark:bg-emerald-950">
+              <span className="rounded-full border-2 border-[#D4E3C3] bg-[#FFF9EC] px-2.5 py-0.5 text-[10px] font-extrabold text-[#283B2A]">
                 {conf.messages.length} msgs
               </span>
             </div>
@@ -1075,44 +1072,44 @@ export const ConferenceRoomPage: React.FC = () => {
               {conf.messages.map((m) => {
                 const style =
                   m.speaker_role === 'farmer'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100'
+                    ? 'border-[#76B947] bg-[#E8F2DC] text-[#275D29]'
                     : m.speaker_role === 'buyer'
-                    ? 'border-blue-200 bg-blue-50 text-blue-950 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-100'
+                    ? 'border-[#69C9E8] bg-[#E6F6FC] text-[#1F5F75]'
                     : m.speaker_role === 'ai_broker'
-                    ? 'border-purple-200 bg-purple-50 text-purple-950 dark:border-purple-900 dark:bg-purple-950/50 dark:text-purple-100'
-                    : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300';
+                    ? 'border-[#E88B59] bg-[#FDEEE5] text-[#8E431E]'
+                    : 'border-[#D4E3C3] bg-[#FFF9EC] text-[#283B2A]';
                 const badge =
                   m.speaker_role === 'farmer'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-[#76B947] text-white'
                     : m.speaker_role === 'buyer'
-                    ? 'bg-blue-600 text-white'
+                    ? 'bg-[#69C9E8] text-[#15251F]'
                     : m.speaker_role === 'ai_broker'
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-slate-500 text-white';
+                    ? 'bg-[#E88B59] text-white'
+                    : 'bg-[#5F705D] text-white';
                 return (
-                  <div key={m.id} className={`rounded-2xl border p-3.5 ${style}`}>
+                  <div key={m.id} className={`rounded-2xl border-2 p-3.5 ${style}`}>
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${badge}`}>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${badge}`}>
                           {m.speaker_role === 'farmer' ? sellerShort : m.speaker_role.replace('_', ' ')}
                         </span>
-                        <span className="text-xs font-bold">{m.speaker_name}</span>
+                        <span className="text-xs font-extrabold">{m.speaker_name}</span>
                         {m.input_source === 'text_fallback' && (
-                          <span className="text-[9px] font-semibold uppercase opacity-60">typed</span>
+                          <span className="text-[9px] font-extrabold uppercase opacity-60">typed</span>
                         )}
                       </div>
-                      <span className="text-[10px] opacity-60 tabular-nums">
+                      <span className="text-[10px] font-bold opacity-60 tabular-nums">
                         {m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''}
                       </span>
                     </div>
-                    <p className="text-sm leading-relaxed telugu-text">{m.transcript}</p>
+                    <p className="text-sm font-semibold leading-relaxed telugu-text">{m.transcript}</p>
                     {m.metadata?.audio_url && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <audio controls preload="none" src={`${API_BASE}${m.metadata.audio_url}`} className="h-8 max-w-full flex-1" />
                         <a
                           href={`${API_BASE}${m.metadata.audio_url}`}
                           download={`${conf.conference_code}-${m.speaker_role}.webm`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-current/20 px-2 py-1 text-[10px] font-bold hover:opacity-80"
+                          className="inline-flex items-center gap-1 rounded-xl border-2 border-current/20 bg-white/80 px-2.5 py-1 text-[10px] font-extrabold hover:bg-white"
                         >
                           <Download className="h-3 w-3" /> Save Audio
                         </a>
@@ -1125,15 +1122,15 @@ export const ConferenceRoomPage: React.FC = () => {
             </div>
 
             {conf.status !== 'ended' && (
-              <form onSubmit={sendTextTurn} className="flex items-center gap-2 border-t border-sage-light/70 p-3 dark:border-emerald-900">
-                <span className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold uppercase text-white ${activeRole === 'farmer' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
+              <form onSubmit={sendTextTurn} className="flex items-center gap-2 border-t-2 border-[#D4E3C3] p-3">
+                <span className={`shrink-0 rounded-xl px-2.5 py-1 text-[10px] font-extrabold uppercase text-white ${activeRole === 'farmer' ? 'bg-[#76B947]' : 'bg-[#69C9E8]'}`}>
                   {activeRole === 'farmer' ? sellerShort : 'Buyer'}
                 </span>
                 <input
                   value={textDraft}
                   onChange={(e) => setTextDraft(e.target.value)}
                   placeholder={`Fallback text as ${activeRole === 'farmer' ? sellerLabel : 'Buyer'} (e.g., ₹168 ఇవ్వగలరా?)...`}
-                  className="flex-1 rounded-xl border border-sage-light bg-canvas px-3 py-2 text-sm outline-none focus:border-forest dark:border-emerald-800 dark:bg-[#0b1411]"
+                  className="flex-1 rounded-2xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-3.5 py-2 text-sm font-semibold outline-none focus:border-[#69C9E8] focus:bg-white"
                 />
                 <Button type="submit" size="sm" disabled={!textDraft.trim() || processing}>
                   <Send className="h-3.5 w-3.5" /> Send
@@ -1166,9 +1163,9 @@ export const ConferenceRoomPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="mt-3 rounded-xl bg-canvas p-3 text-xs dark:bg-[#0b1411]">
-                <p className="font-bold text-forest">{terms.crop_name} — {terms.variety_name}</p>
-                <p className="text-slate-500">
+              <div className="mt-3 rounded-2xl border-2 border-[#E8F2DC] bg-[#E8F2DC]/60 p-3 text-xs">
+                <p className="font-extrabold text-[#367C39]">{terms.crop_name} — {terms.variety_name}</p>
+                <p className="font-semibold text-[#283B2A]">
                   {terms.location} • Quality: {terms.declared_quality || 'Farmer declared'} (not lab-certified)
                 </p>
               </div>
@@ -1218,7 +1215,7 @@ export const ConferenceRoomPage: React.FC = () => {
                   <div className="flex justify-between border-t border-sage-light/60 pt-1.5"><dt className="text-slate-500">Gross Amount</dt><dd className="tabular-nums">{formatINR(terms.gross_amount || 0)}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Transport ({terms.transport_responsibility || 'buyer'})</dt><dd className="text-red-600 tabular-nums">− {formatINR(terms.transport_deduction || 0)}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Other Deductions</dt><dd className="text-red-600 tabular-nums">− {formatINR(terms.other_deductions || 0)}</dd></div>
-                    <div className="flex justify-between border-t border-sage-light pt-2 text-base font-extrabold text-forest dark:border-emerald-900">
+                  <div className="flex justify-between border-t-2 border-[#D4E3C3] pt-2 text-base font-extrabold text-[#367C39]">
                     <dt>Expected Net Earnings</dt>
                     <dd className="tabular-nums">{formatINR(terms.net_amount || 0)}</dd>
                   </div>
@@ -1274,25 +1271,20 @@ export const ConferenceRoomPage: React.FC = () => {
                 )}
 
                 {conf.deal?.deal_token_code && (
-                  <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/50">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-300">
-                        <ShieldCheck className="h-4 w-4" /> Deal Token Ready
-                      </span>
-                      <span className="font-mono font-extrabold text-forest">{conf.deal.deal_token_code}</span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-emerald-900 dark:text-emerald-200">
-                      Status: {conf.deal.status} • Agreed {formatINR(conf.deal.net_amount)} net. Physical inspection pending.
-                    </p>
+                  <RythuBotCelebration
+                    variant="broker"
+                    title={`Deal Token Ready — ${conf.deal.deal_token_code}`}
+                    subtitle={`Status: ${conf.deal.status} • Agreed ${formatINR(conf.deal.net_amount)} net. Physical inspection pending.`}
+                  >
                     <Button
                       size="sm"
                       variant="outline"
-                      className="mt-2 w-full"
+                      className="w-full"
                       onClick={() => downloadPdfWithAuth(`/api/deals/${conf.deal!.id}/token.pdf`, `${conf.deal!.deal_token_code}.pdf`)}
                     >
                       <Download className="h-3.5 w-3.5" /> Download Conditional Deal Token PDF
                     </Button>
-                  </div>
+                  </RythuBotCelebration>
                 )}
               </div>
             </Card>
