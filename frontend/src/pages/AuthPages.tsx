@@ -43,34 +43,9 @@ function roleHome(role: string) {
 }
 
 export const LoginPage: React.FC = () => {
-  const { login, register: registerUser, pushToast } = useApp();
+  const { login, pushToast } = useApp();
   const navigate = useNavigate();
-  const [loginTab, setLoginTab] = useState<'normal' | 'fpo'>('normal');
   const [err, setErr] = useState('');
-  const [fpoList, setFpoList] = useState<Array<{ id: string; fpo_name: string; district: string }>>([]);
-  const [fpoMode, setFpoMode] = useState<'login' | 'register'>('login');
-  const [fpoErr, setFpoErr] = useState('');
-  const [fpoBusy, setFpoBusy] = useState(false);
-  const [selectedFpoId, setSelectedFpoId] = useState('');
-  const [fpoLoginForm, setFpoLoginForm] = useState({ identifier: '', password: '' });
-  const [fpoRegForm, setFpoRegForm] = useState({
-    full_name: '',
-    phone: '',
-    village: '',
-    district: 'Guntur',
-    password: '',
-    preferred_language: 'te',
-  });
-
-  useEffect(() => {
-    apiFetch<Array<{ id: string; fpo_name: string; district: string }>>('/api/fpo-coordinators/public')
-      .then((rows) => {
-        setFpoList(rows);
-        if (rows.length > 0) setSelectedFpoId((cur) => cur || rows[0].id);
-      })
-      .catch(() => {});
-  }, []);
-
   const {
     register,
     handleSubmit,
@@ -88,55 +63,6 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleFpoFarmerLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFpoErr('');
-    setFpoBusy(true);
-    try {
-      const user = await login(fpoLoginForm.identifier, fpoLoginForm.password);
-      const chosen = fpoList.find((f) => f.id === selectedFpoId);
-      pushToast(
-        chosen ? `Signed in as ${user.full_name} (Under ${chosen.fpo_name})` : `Signed in as ${user.full_name}`,
-        'success'
-      );
-      navigate(roleHome(user.role));
-    } catch (ex: any) {
-      setFpoErr(ex.message || 'Sign in failed');
-    } finally {
-      setFpoBusy(false);
-    }
-  };
-
-  const handleFpoFarmerRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFpoErr('');
-    if (!selectedFpoId) {
-      setFpoErr('Please select an FPO coordinator first.');
-      return;
-    }
-    setFpoBusy(true);
-    try {
-      const user = await registerUser({
-        full_name: fpoRegForm.full_name.trim(),
-        phone: fpoRegForm.phone.trim(),
-        village: fpoRegForm.village.trim(),
-        district: fpoRegForm.district.trim(),
-        password: fpoRegForm.password,
-        preferred_language: fpoRegForm.preferred_language,
-        role: 'farmer',
-        coordinator_id: selectedFpoId,
-        consent_granted: true,
-      });
-      const chosen = fpoList.find((f) => f.id === selectedFpoId);
-      pushToast(`Farmer registered under ${chosen?.fpo_name || 'FPO'}!`, 'success');
-      navigate(roleHome(user.role));
-    } catch (ex: any) {
-      setFpoErr(ex.message || 'Registration failed');
-    } finally {
-      setFpoBusy(false);
-    }
-  };
-
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 py-10 dark:bg-[#0e1714]">
       <div className="mb-6 flex w-full max-w-md items-center justify-between">
@@ -150,140 +76,27 @@ export const LoginPage: React.FC = () => {
         <h1 className="text-2xl font-extrabold text-charcoal dark:text-white">Sign in to RythuBid AI</h1>
         <p className="mt-1 text-sm text-slate-500">Access your Farmer, Buyer, Coordinator, or Admin workspace.</p>
 
-        {/* Single-card switcher: Normal Login | Under FPO */}
-        <div className="mt-4 grid grid-cols-2 rounded-xl border border-sage-light bg-canvas p-1 text-xs font-bold dark:border-emerald-800 dark:bg-[#0e1714]">
-          <button
-            type="button"
-            onClick={() => { setLoginTab('normal'); setErr(''); setFpoErr(''); }}
-            className={`rounded-lg py-2 transition ${loginTab === 'normal' ? 'bg-forest text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
-          >
-            Normal Login
-          </button>
-          <button
-            type="button"
-            onClick={() => { setLoginTab('fpo'); setErr(''); setFpoErr(''); }}
-            className={`rounded-lg py-2 transition ${loginTab === 'fpo' ? 'bg-forest text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'}`}
-          >
-            Under FPO
-          </button>
-        </div>
-
-        {loginTab === 'normal' ? (
-          <>
-            {err && (
-              <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
-                <ShieldAlert className="h-4 w-4 shrink-0" /> {err}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Phone or Email</label>
-                <input {...register('identifier')} placeholder="farmer@rythusaarathi.demo or phone" className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-                {errors.identifier && <p className="mt-1 text-xs text-red-600">{errors.identifier.message}</p>}
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Password</label>
-                <input type="password" {...register('password')} placeholder="••••••••" className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-                {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
-              </div>
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? 'Signing in...' : 'Sign In'}
-              </Button>
-            </form>
-          </>
-        ) : (
-          <div className="mt-4">
-            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => { setFpoMode('login'); setFpoErr(''); }}
-                className={`rounded-lg border py-1.5 transition ${fpoMode === 'login' ? 'border-forest bg-forest/10 text-forest dark:text-emerald-300' : 'border-sage-light text-slate-500 dark:border-emerald-900'}`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => { setFpoMode('register'); setFpoErr(''); }}
-                className={`rounded-lg border py-1.5 transition ${fpoMode === 'register' ? 'border-forest bg-forest/10 text-forest dark:text-emerald-300' : 'border-sage-light text-slate-500 dark:border-emerald-900'}`}
-              >
-                Register Under FPO
-              </button>
-            </div>
-
-            {fpoErr && (
-              <div className="mt-3 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs font-semibold text-red-700">
-                <ShieldAlert className="h-4 w-4 shrink-0" /> {fpoErr}
-              </div>
-            )}
-
-            <div className="mt-3.5">
-              <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">
-                Select FPO / Coordinator
-              </label>
-              {fpoList.length === 0 ? (
-                <p className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                  No FPO coordinators registered yet. Register one under{' '}
-                  <Link to="/register" className="font-bold underline">Create Account → FPO</Link>.
-                </p>
-              ) : (
-                <select
-                  value={selectedFpoId}
-                  onChange={(e) => setSelectedFpoId(e.target.value)}
-                  className="w-full rounded-xl border border-sage-light bg-white px-3.5 py-2.5 text-sm font-semibold dark:border-emerald-800 dark:bg-[#0e1714]"
-                >
-                  {fpoList.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.fpo_name} — {f.district}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            {fpoMode === 'login' ? (
-              <form onSubmit={handleFpoFarmerLogin} className="mt-3.5 space-y-3.5">
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Farmer Phone or Email</label>
-                  <input
-                    required
-                    value={fpoLoginForm.identifier}
-                    onChange={(e) => setFpoLoginForm({ ...fpoLoginForm, identifier: e.target.value })}
-                    placeholder="Enter registered phone or email"
-                    className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Password</label>
-                  <input
-                    required
-                    type="password"
-                    value={fpoLoginForm.password}
-                    onChange={(e) => setFpoLoginForm({ ...fpoLoginForm, password: e.target.value })}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]"
-                  />
-                </div>
-                <Button type="submit" className="w-full" disabled={fpoBusy || fpoList.length === 0}>
-                  {fpoBusy ? 'Signing in...' : 'Sign In Under FPO'}
-                </Button>
-              </form>
-            ) : (
-              <form onSubmit={handleFpoFarmerRegister} className="mt-3.5 space-y-3">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <input required placeholder="Full Name" value={fpoRegForm.full_name} onChange={(e) => setFpoRegForm({ ...fpoRegForm, full_name: e.target.value })} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-                  <input required placeholder="Phone Number" value={fpoRegForm.phone} onChange={(e) => setFpoRegForm({ ...fpoRegForm, phone: e.target.value })} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-                  <input required placeholder="Village" value={fpoRegForm.village} onChange={(e) => setFpoRegForm({ ...fpoRegForm, village: e.target.value })} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-                  <input required placeholder="District" value={fpoRegForm.district} onChange={(e) => setFpoRegForm({ ...fpoRegForm, district: e.target.value })} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-                </div>
-                <input required minLength={6} type="password" placeholder="Create Password (min 6 chars)" value={fpoRegForm.password} onChange={(e) => setFpoRegForm({ ...fpoRegForm, password: e.target.value })} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-                <Button type="submit" className="w-full" disabled={fpoBusy || fpoList.length === 0}>
-                  {fpoBusy ? 'Registering...' : 'Register Farmer Under Selected FPO'}
-                </Button>
-              </form>
-            )}
+        {err && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+            <ShieldAlert className="h-4 w-4 shrink-0" /> {err}
           </div>
         )}
+
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Phone or Email</label>
+            <input {...register('identifier')} placeholder="farmer@rythusaarathi.demo or phone" className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
+            {errors.identifier && <p className="mt-1 text-xs text-red-600">{errors.identifier.message}</p>}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-slate-600 dark:text-slate-300">Password</label>
+            <input type="password" {...register('password')} placeholder="••••••••" className="w-full rounded-xl border border-sage-light px-3.5 py-2.5 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
+            {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>}
+          </div>
+          <Button type="submit" className="w-full" disabled={isSubmitting}>
+            {isSubmitting ? 'Signing in...' : 'Sign In'}
+          </Button>
+        </form>
 
         <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
           <p className="font-bold">Real Registered Accounts Only</p>
@@ -421,19 +234,28 @@ export const RegisterPage: React.FC = () => {
             <input {...register('district')} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
             {errors.district && <p className="text-xs text-red-600">{errors.district.message}</p>}
           </div>
-          {role === 'farmer' && fpoList.length > 0 && (
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
-                Link to FPO / Field Coordinator (Optional)
+          {role === 'farmer' && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2 dark:border-emerald-900 dark:bg-emerald-950/20">
+              <label className="mb-1 block text-xs font-bold uppercase text-forest dark:text-emerald-300">
+                Under FPO (Optional — Only for Farmers)
               </label>
-              <select {...register('coordinator_id')} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]">
-                <option value="">Independent Farmer (No FPO)</option>
-                {fpoList.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.fpo_name} — {f.district}
-                  </option>
-                ))}
-              </select>
+              {fpoList.length === 0 ? (
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  No FPO coordinators registered yet — you will be registered as an Independent Farmer.
+                </p>
+              ) : (
+                <select
+                  {...register('coordinator_id')}
+                  className="w-full rounded-xl border border-sage-light bg-white px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]"
+                >
+                  <option value="">Independent Farmer (Not under any FPO)</option>
+                  {fpoList.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      Under FPO: {f.fpo_name} — {f.district}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           )}
           {role === 'buyer' && (
