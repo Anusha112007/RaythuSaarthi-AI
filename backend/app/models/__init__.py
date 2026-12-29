@@ -273,6 +273,8 @@ class Auction(Base):
     auction_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     lot_id: Mapped[str] = mapped_column(ForeignKey("crop_lots.id", ondelete="CASCADE"), nullable=False, index=True)
     farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    seller_type: Mapped[str] = mapped_column(String(20), default="FARMER")  # FARMER | FPO
+    fpo_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(40), default="DRAFT", index=True)
     auction_round: Mapped[int] = mapped_column(Integer, default=1)
     max_buyers: Mapped[int] = mapped_column(Integer, default=3)
@@ -362,6 +364,7 @@ class VoiceSession(Base):
     profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True)
     farmer_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     buyer_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    fpo_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     active_auction_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     agent_role: Mapped[str] = mapped_column(String(24), default="farmer")
     language: Mapped[str] = mapped_column(String(10), default="te")
@@ -591,7 +594,9 @@ class CallRequest(Base):
     bid_id: Mapped[str | None] = mapped_column(ForeignKey("bids.id", ondelete="SET NULL"), nullable=True)
     farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
     buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
-    initiated_by_role: Mapped[str] = mapped_column(String(20), nullable=False)  # farmer | buyer
+    seller_type: Mapped[str] = mapped_column(String(20), default="FARMER")  # FARMER | FPO
+    fpo_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    initiated_by_role: Mapped[str] = mapped_column(String(20), nullable=False)  # farmer | fpo | buyer
     initiated_by_profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
     status: Mapped[str] = mapped_column(String(24), default="pending", index=True)  # pending|accepted|rejected|postponed|cancelled
     note: Mapped[str] = mapped_column(Text, default="")
@@ -620,6 +625,8 @@ class ConferenceRoom(Base):
     deal_id: Mapped[str | None] = mapped_column(ForeignKey("deals.id", ondelete="SET NULL"), nullable=True, index=True)
     farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
     buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
+    seller_type: Mapped[str] = mapped_column(String(20), default="FARMER")  # FARMER | FPO
+    fpo_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     conference_mode: Mapped[str] = mapped_column(String(24), default="single_laptop_demo")  # real | single_laptop_demo
     status: Mapped[str] = mapped_column(String(30), default="active", index=True)  # pending|active|awaiting_confirmation|confirmed|ended|cancelled
     proposed_terms: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -676,6 +683,9 @@ class Proposal(Base):
     auction_id: Mapped[str | None] = mapped_column(ForeignKey("auctions.id", ondelete="SET NULL"), nullable=True, index=True)
     farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
     buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
+    seller_type: Mapped[str] = mapped_column(String(20), default="FARMER")  # FARMER | FPO
+    fpo_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    contributing_farmers_count: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String(30), default="sent", index=True)  # sent|viewed|bid_submitted|declined|accepted
     message: Mapped[str] = mapped_column(Text, default="")
     match_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0.00"))
@@ -731,3 +741,52 @@ class CollectivePoolMember(Base):
     pool: Mapped[CollectivePool] = relationship("CollectivePool", back_populates="members")
     farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
     source_lot: Mapped[CropLot] = relationship("CropLot", lazy="joined")
+
+
+class FPOMembership(Base):
+    """Explicit Farmer -> FPO membership request & approval relationship."""
+
+    __tablename__ = "fpo_memberships"
+    __table_args__ = (UniqueConstraint("farmer_id", "fpo_id", name="uq_farmer_fpo_membership"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    fpo_id: Mapped[str] = mapped_column(ForeignKey("fpo_coordinators.id", ondelete="CASCADE"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)  # pending|approved|rejected|suspended
+    authorisation_note: Mapped[str] = mapped_column(Text, default="")
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
+    fpo: Mapped[FPOCoordinator] = relationship("FPOCoordinator", lazy="joined")
+
+
+class CropContribution(Base):
+    """Farmer-authorised crop inventory contribution to an FPO for collective marketing."""
+
+    __tablename__ = "crop_contributions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    contribution_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    fpo_id: Mapped[str] = mapped_column(ForeignKey("fpo_coordinators.id", ondelete="CASCADE"), nullable=False, index=True)
+    lot_id: Mapped[str | None] = mapped_column(ForeignKey("crop_lots.id", ondelete="SET NULL"), nullable=True)
+    crop_slug: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
+    crop_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    crop_subtype: Mapped[str] = mapped_column(String(40), default="any")
+    variety_name: Mapped[str] = mapped_column(String(100), default="")
+    quantity_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    authorised_qty_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    reserved_qty_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
+    sold_qty_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
+    min_price_per_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    quality_grade: Mapped[str] = mapped_column(String(60), default="Standard")
+    harvest_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    storage_location: Mapped[str] = mapped_column(String(200), default="")
+    authorisation_status: Mapped[str] = mapped_column(String(24), default="authorised")  # pending|authorised|revoked
+    status: Mapped[str] = mapped_column(String(24), default="available", index=True)  # available|pooled|reserved|sold
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
+    fpo: Mapped[FPOCoordinator] = relationship("FPOCoordinator", lazy="joined")
+    lot: Mapped[CropLot | None] = relationship("CropLot", lazy="joined")

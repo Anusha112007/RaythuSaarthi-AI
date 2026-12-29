@@ -2,19 +2,25 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Camera,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  Gavel,
   Layers,
   LayoutDashboard,
+  Mic,
+  PhoneCall,
   Plus,
   Send,
   Sparkles,
   Sprout,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
+import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg, getToken } from '../services/api';
@@ -24,6 +30,9 @@ export const CoordinatorDashboard: React.FC = () => {
   const { user, pushToast, lastWsEvent, wsReconnectCount } = useApp();
   const [tab, setTab] = useState('overview');
   const [farmers, setFarmers] = useState<any[]>([]);
+  const [memberships, setMemberships] = useState<any[]>([]);
+  const [inventory, setInventory] = useState<any>(null);
+  const [fpoAuctions, setFpoAuctions] = useState<any[]>([]);
   const [lots, setLots] = useState<CropLot[]>([]);
   const [pools, setPools] = useState<any[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
@@ -78,13 +87,19 @@ export const CoordinatorDashboard: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     try {
-      const [f, l, p, d] = await Promise.all([
+      const [f, mem, inv, auc, l, p, d] = await Promise.all([
         apiFetch('/api/farmers'),
+        apiFetch('/api/fpo/memberships').catch(() => ({ memberships: [] })),
+        apiFetch('/api/fpo/inventory').catch(() => null),
+        apiFetch('/api/fpo/auctions').catch(() => ({ auctions: [] })),
         apiFetch('/api/lots'),
         apiFetch('/api/fpo/pools').catch(() => ({ pools: [] })),
         apiFetch('/api/deals'),
       ]);
       setFarmers(f);
+      setMemberships(mem.memberships || []);
+      setInventory(inv);
+      setFpoAuctions(auc.auctions || []);
       setLots(l);
       setPools(p.pools || []);
       setDeals(d);
@@ -94,6 +109,40 @@ export const CoordinatorDashboard: React.FC = () => {
       setLoading(false);
     }
   }, [pushToast]);
+
+  const respondMembership = async (id: string, action: 'approve' | 'reject') => {
+    try {
+      await apiFetch(`/api/fpo/memberships/${id}/respond`, {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      });
+      pushToast(`Membership request ${action}d.`, 'success');
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || `Could not ${action} membership`, 'error');
+    }
+  };
+
+  const requestFpoCall = async (auc: any, bid: any) => {
+    try {
+      const res = await apiFetch('/api/call-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          auction_id: auc.id,
+          lot_id: auc.lot_id,
+          bid_id: bid.bid_id,
+          buyer_id: bid.buyer_id,
+          fpo_id: user?.coordinator?.id,
+          initiated_by_role: 'fpo',
+          note: `${user?.coordinator?.fpo_name || 'FPO'} requested a 3-way AI broker negotiation call.`,
+        }),
+      });
+      pushToast(`3-Way call request ${res.call_request.request_code} sent to ${bid.buyer_name}!`, 'success');
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || 'Could not send call request', 'error');
+    }
+  };
 
   useEffect(() => {
     loadAll();
@@ -249,12 +298,16 @@ export const CoordinatorDashboard: React.FC = () => {
 
   const poolableLots = lots.filter((l) => !['sold', 'reserved', 'pooled'].includes(l.status));
 
+  const pendingMemberships = memberships.filter((m) => m.status === 'pending');
+
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: 'farmers', label: 'Assigned Farmers', icon: <Users className="h-4 w-4" />, badge: farmers.length },
+    { id: 'farmers', label: 'Assigned Farmers', icon: <Users className="h-4 w-4" />, badge: farmers.length + pendingMemberships.length },
     { id: 'register', label: 'Add Field Farmer', icon: <UserPlus className="h-4 w-4" /> },
+    { id: 'inventory', label: 'Collective Inventory', icon: <Sprout className="h-4 w-4" />, badge: inventory?.by_crop_variety?.length || 0 },
     { id: 'lots', label: 'Assisted Listings', icon: <Sprout className="h-4 w-4" />, badge: lots.length },
     { id: 'pools', label: 'Collective Selling', icon: <Layers className="h-4 w-4" />, badge: pools.length },
+    { id: 'bids', label: 'Received Bids', icon: <Gavel className="h-4 w-4" />, badge: fpoAuctions.reduce((s, a) => s + (a.bids_count || 0), 0) },
     { id: 'deals', label: 'Transactions', icon: <ClipboardList className="h-4 w-4" />, badge: deals.length },
   ];
 
@@ -297,7 +350,12 @@ export const CoordinatorDashboard: React.FC = () => {
                     <p className="mt-1 text-sm text-emerald-100">Create crop lots, pool harvests for better bulk prices, and connect with registered buyers.</p>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Button variant="amber" size="sm" onClick={() => { setTab('lots'); setCreateLotOpen(true); }} disabled={farmers.length === 0}>
+                    <Link to="/voice?role=fpo">
+                      <Button variant="amber" size="sm">
+                        <Mic className="h-4 w-4" /> FPO AI Voice Agent
+                      </Button>
+                    </Link>
+                    <Button variant="outline" size="sm" className="border-white/40 text-white hover:bg-white/10" onClick={() => { setTab('lots'); setCreateLotOpen(true); }} disabled={farmers.length === 0}>
                       <Plus className="h-4 w-4" /> Create Crop Lot
                     </Button>
                     <Button variant="outline" size="sm" className="border-white/40 text-white hover:bg-white/10" onClick={() => setTab('pools')}>
@@ -306,11 +364,36 @@ export const CoordinatorDashboard: React.FC = () => {
                   </div>
                 </Card>
               </div>
+
+              <CallRequestsPanel role="fpo" title="FPO ↔ Buyer 3-Way Call Requests" />
             </div>
           )}
 
           {tab === 'farmers' && (
-            <div className="space-y-3">
+            <div className="space-y-4">
+              {pendingMemberships.length > 0 && (
+                <Card className="border-amber-200 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/20">
+                  <h2 className="text-sm font-extrabold">Pending Farmer Membership Requests ({pendingMemberships.length})</h2>
+                  <div className="mt-3 space-y-2 text-xs">
+                    {pendingMemberships.map((m) => (
+                      <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white p-3 dark:border-amber-900 dark:bg-[#0e1714]">
+                        <div>
+                          <p className="font-bold">{m.farmer_name} — {m.farmer_village}, {m.farmer_district}</p>
+                          <p className="text-[11px] text-slate-500">{m.authorisation_note || 'Requested to join your FPO'}</p>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button size="sm" onClick={() => respondMembership(m.id, 'approve')}>
+                            <Check className="h-3.5 w-3.5" /> Approve
+                          </Button>
+                          <Button size="sm" variant="danger" onClick={() => respondMembership(m.id, 'reject')}>
+                            <X className="h-3.5 w-3.5" /> Reject
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
               <p className="text-xs text-slate-500">
                 Farmers who registered with <strong>Under FPO</strong> at signup appear here automatically — no need to register them twice.
               </p>
@@ -370,6 +453,111 @@ export const CoordinatorDashboard: React.FC = () => {
                 <Button type="submit" className="w-full">Register Field Farmer</Button>
               </form>
             </Card>
+          )}
+
+          {tab === 'inventory' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold">Dynamic Collective Crop Inventory</h2>
+                  <p className="text-xs text-slate-500">Computed dynamically from farmer-authorised contributions (zero hardcoded totals).</p>
+                </div>
+                <Link to="/voice?role=fpo">
+                  <Button size="sm"><Mic className="h-3.5 w-3.5" /> Ask FPO AI About Inventory</Button>
+                </Link>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-4">
+                <StatCard label="Authorised Total" value={formatKg(inventory?.total_authorised_kg || 0)} icon={<Layers className="h-5 w-5" />} />
+                <StatCard label="Available" value={formatKg(inventory?.total_available_kg || 0)} icon={<Sprout className="h-5 w-5" />} />
+                <StatCard label="Reserved / Pooled" value={formatKg(inventory?.total_reserved_kg || 0)} icon={<ClipboardList className="h-5 w-5" />} accent="amber" />
+                <StatCard label="Sold" value={formatKg(inventory?.total_sold_kg || 0)} icon={<CheckCircle2 className="h-5 w-5" />} />
+              </div>
+              {!(inventory?.by_crop_variety?.length) ? (
+                <EmptyState icon={<Sprout className="h-6 w-6" />} title="No authorised farmer contributions yet" description="When approved member farmers authorise produce through their Farmer AI Voice Agent, it aggregates here by crop and variety." />
+              ) : (
+                <div className="space-y-3">
+                  {inventory.by_crop_variety.map((g: any, idx: number) => (
+                    <Card key={idx} className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-base font-extrabold">{g.crop_name} — {g.variety_name}</h3>
+                          <p className="text-xs text-slate-500">
+                            {g.contributing_farmers_count} contributing farmer(s) • Available: <strong>{formatKg(g.available_kg)}</strong> • Reserved: <strong>{formatKg(g.reserved_kg)}</strong> • Sold: <strong>{formatKg(g.sold_kg)}</strong>
+                            {g.min_acceptable_price_per_kg ? ` • Min floor: ${formatINR(g.min_acceptable_price_per_kg)}/kg` : ''}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-forest/10 px-3 py-1 text-xs font-extrabold text-forest tabular-nums">
+                          {formatKg(g.total_authorised_kg)}
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[520px] text-left text-xs">
+                          <thead className="border-b border-sage-light text-slate-500">
+                            <tr><th className="py-1.5">Code</th><th className="py-1.5">Farmer</th><th className="py-1.5">Authorised</th><th className="py-1.5">Available</th><th className="py-1.5">Min ₹/kg</th><th className="py-1.5">Status</th></tr>
+                          </thead>
+                          <tbody>
+                            {(g.contributions || []).map((c: any) => (
+                              <tr key={c.id} className="border-b border-sage-light/40 last:border-0">
+                                <td className="py-1.5 font-mono text-[11px]">{c.contribution_code}</td>
+                                <td className="py-1.5 font-bold">{c.farmer_name} ({c.farmer_village})</td>
+                                <td className="py-1.5 tabular-nums">{formatKg(c.authorised_qty_kg)}</td>
+                                <td className="py-1.5 tabular-nums">{formatKg(c.available_qty_kg)}</td>
+                                <td className="py-1.5 tabular-nums">{c.min_price_per_kg ? formatINR(c.min_price_per_kg) : '—'}</td>
+                                <td className="py-1.5"><StatusBadge status={c.status} /></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'bids' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold">FPO Collective Auctions &amp; Ranked Buyer Bids</h2>
+                <Button size="sm" variant="outline" onClick={loadAll}>Refresh</Button>
+              </div>
+              {fpoAuctions.length === 0 ? (
+                <EmptyState icon={<Gavel className="h-6 w-6" />} title="No FPO collective auctions yet" description="Create a collective pool and send proposals to registered buyers to receive competing bids." />
+              ) : (
+                fpoAuctions.map((auc) => (
+                  <Card key={auc.id} className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-xs font-bold text-forest">{auc.auction_code}</span>
+                        <h3 className="text-base font-extrabold">{auc.crop_name} — {auc.variety_name} ({formatKg(auc.quantity_kg)})</h3>
+                        <p className="text-xs text-slate-500">{auc.participants_count} invited buyer(s) • {auc.bids_count} active bid(s)</p>
+                      </div>
+                      <StatusBadge status={auc.status} />
+                    </div>
+                    {auc.rankings?.length === 0 ? (
+                      <p className="text-xs text-slate-500">Waiting for buyer bids...</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {auc.rankings.map((b: any) => (
+                          <div key={b.bid_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sage-light/70 bg-canvas p-3 text-xs dark:border-emerald-900 dark:bg-[#0e1714]">
+                            <div>
+                              <p className="font-bold">#{b.rank} {b.buyer_name} ({b.buyer_city})</p>
+                              <p className="text-slate-500">
+                                Offered: <strong>{formatINR(b.offered_price_per_kg)}/kg</strong> • Qty: {formatKg(b.quantity_kg)} • Gross: {formatINR(b.gross_amount)} • Transport: −{formatINR(b.transport_deduction)} • <strong className="text-forest">Net: {formatINR(b.net_amount)}</strong>
+                              </p>
+                            </div>
+                            <Button size="sm" onClick={() => requestFpoCall(auc, b)}>
+                              <PhoneCall className="h-3.5 w-3.5" /> Request 3-Way Call
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                ))
+              )}
+            </div>
           )}
 
           {tab === 'lots' && (
@@ -539,7 +727,8 @@ export const CoordinatorDashboard: React.FC = () => {
           )}
 
           {tab === 'deals' && (
-            <div className="space-y-3">
+            <div className="space-y-4">
+              <CallRequestsPanel role="fpo" title="FPO ↔ Buyer 3-Way Call Requests" />
               {deals.length === 0 ? (
                 <EmptyState icon={<ClipboardList className="h-6 w-6" />} title="No deals tracked yet" description="Deals involving your assigned farmers or collective pools will appear here." />
               ) : (

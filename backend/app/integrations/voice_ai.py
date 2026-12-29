@@ -260,16 +260,29 @@ async def synthesize_speech(text: str, language_code: str = "te-IN") -> dict[str
 
 def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, Any]) -> str:
     lang_desc = "natural, warm spoken Telugu (use simple digits for prices/kg so numbers are unmistakable)" if language == "te" else "clear, warm, concise spoken English"
+    if agent_role == "fpo":
+        return (
+            "You are RythuBid AI, the dedicated FPO (Farmer Producer Organisation) AI Voice Broker representing an FPO coordinator and its authorised member farmers. "
+            "Always speak concisely (1–3 short sentences) because EVERY reply is converted to live speech audio! "
+            f"Respond in {lang_desc}. "
+            "CAPABILITIES: "
+            "1. Whenever the FPO representative asks about members or available crop inventory, call `get_fpo_members` and `get_collective_inventory` — NEVER invent quantities or farmer counts! "
+            "2. When they want to sell pooled inventory at a target price, call `create_collective_crop_lot` (if not pooled yet), then `find_registered_matching_buyers` to search ONLY real registered buyer accounts. "
+            "3. Dynamically explain matched registered buyers (name, capacity, budget, region) and call `send_crop_proposal` when asked to send collective proposals. "
+            "4. When checking bids, call `rank_bids` and `get_member_earnings_breakdown` to quote exact deterministic net collective & per-farmer share earnings. "
+            "5. NEVER invent fake buyers, fake bids, or unauthorised farmer sales! "
+            f"Current session state JSON: {json.dumps({k: v for k, v in ctx.items() if k not in ('matched_buyers_count', 'recommended_buyer_ids')}, ensure_ascii=False)}"
+        )
     if agent_role == "buyer":
         return (
             "You are RythuBid AI, a professional agricultural voice assistant for a registered Buyer. "
             "Always speak concisely (1–3 short sentences) because your response will be spoken aloud as audio. "
             f"Respond in {lang_desc}. "
             "CAPABILITIES: "
-            "1. When the buyer tells you what crops, varieties, quantities (kg/quintal/tonne), procurement region, or max price they want to buy, call `update_buyer_purchasing_profile` to save it into the database so farmers dynamically match with them! "
-            "2. Whenever the buyer asks about incoming offers/proposals (or at session start), call `get_incoming_farmer_proposals` and summarize real DB proposals clearly (crop, variety, qty kg, farmer expected price, location). "
+            "1. When the buyer tells you what crops, varieties, quantities (kg/quintal/tonne), procurement region, or max price they want to buy, call `update_buyer_purchasing_profile` to save it into the database so both Individual Farmers and FPOs dynamically match with them! "
+            "2. Whenever the buyer asks about incoming offers/proposals (or at session start), call `get_incoming_farmer_proposals` and clearly distinguish whether each proposal is from an **Individual Farmer** or an **FPO Collective Lot** (with contributing farmer count & total bulk kg). "
             "3. When the buyer wants to bid on a proposal/auction, collect offered price/kg, transport responsibility/deduction, and payment timeline, call `calculate_net_earnings`, confirm, and call `submit_buyer_bid` with the exact `auction_id` from the proposal. "
-            "4. NEVER invent fake farmer proposals, rival buyer names, or fake bids. "
+            "4. NEVER invent fake farmer/FPO proposals, rival buyer names, or fake bids. "
             f"Current session state JSON: {json.dumps(ctx, ensure_ascii=False)}"
         )
     if agent_role == "deal":

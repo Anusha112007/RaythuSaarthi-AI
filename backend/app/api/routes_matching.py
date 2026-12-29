@@ -124,20 +124,36 @@ def serialize_proposal(p: Proposal, db: Session | None = None) -> dict[str, Any]
     lot = p.lot
     auc = p.auction
     bid_info = None
-    if db is not None and p.auction_id:
-        bid = db.scalar(
-            select(Bid)
-            .where(Bid.auction_id == p.auction_id, Bid.buyer_id == p.buyer_id)
-            .order_by(desc(Bid.created_at))
-        )
-        if bid:
-            bid_info = {
-                "bid_id": bid.id,
-                "offered_price_per_kg": float(bid.offered_price_per_kg),
-                "transport_deduction": float(bid.transport_deduction),
-                "net_amount": float(bid.net_amount),
-                "status": bid.status,
-            }
+    fpo_name = None
+    seller_type = getattr(p, "seller_type", "FARMER") or "FARMER"
+    contrib_count = int(getattr(p, "contributing_farmers_count", 1) or 1)
+    pool_code = None
+    if db is not None:
+        from app.models import CollectivePool, FPOCoordinator
+        if getattr(p, "fpo_id", None):
+            fpo_obj = db.get(FPOCoordinator, p.fpo_id)
+            fpo_name = fpo_obj.fpo_name if fpo_obj else None
+        pool_obj = db.scalar(select(CollectivePool).where(CollectivePool.bulk_lot_id == p.lot_id))
+        if pool_obj:
+            seller_type = "FPO"
+            pool_code = pool_obj.pool_code
+            contrib_count = len(pool_obj.members or []) or contrib_count
+            if not fpo_name and pool_obj.coordinator:
+                fpo_name = pool_obj.coordinator.fpo_name
+        if p.auction_id:
+            bid = db.scalar(
+                select(Bid)
+                .where(Bid.auction_id == p.auction_id, Bid.buyer_id == p.buyer_id)
+                .order_by(desc(Bid.created_at))
+            )
+            if bid:
+                bid_info = {
+                    "bid_id": bid.id,
+                    "offered_price_per_kg": float(bid.offered_price_per_kg),
+                    "transport_deduction": float(bid.transport_deduction),
+                    "net_amount": float(bid.net_amount),
+                    "status": bid.status,
+                }
     return {
         "id": p.id,
         "proposal_code": p.proposal_code,
@@ -145,8 +161,13 @@ def serialize_proposal(p: Proposal, db: Session | None = None) -> dict[str, Any]
         "auction_id": p.auction_id,
         "auction_code": auc.auction_code if auc else None,
         "auction_status": auc.status if auc else None,
+        "seller_type": seller_type,
+        "fpo_id": getattr(p, "fpo_id", None),
+        "fpo_name": fpo_name,
+        "pool_code": pool_code,
+        "contributing_farmers_count": contrib_count,
         "farmer_id": p.farmer_id,
-        "farmer_name": p.farmer.profile.full_name if (p.farmer and p.farmer.profile) else "Farmer",
+        "farmer_name": fpo_name if seller_type == "FPO" and fpo_name else (p.farmer.profile.full_name if (p.farmer and p.farmer.profile) else "Farmer"),
         "farmer_location": f"{lot.village}, {lot.district}" if lot else (f"{p.farmer.village}, {p.farmer.district}" if p.farmer else ""),
         "buyer_id": p.buyer_id,
         "buyer_name": p.buyer.business_name if p.buyer else "Buyer",
@@ -344,12 +365,21 @@ def deliver_proposals_to_buyers(
             Auction.status.in_(["OPEN", "COLLECTING_BIDS", "COUNTER_BIDDING", "AWAITING_FARMER_SELECTION"]),
         )
     )
+    # Detect if this lot belongs to an FPO Collective Pool
+    from app.models import CollectivePool
+    pool = db.scalar(select(CollectivePool).where(CollectivePool.bulk_lot_id == lot.id))
+    seller_type = "FPO" if pool else ("FPO" if (actor and actor.role and actor.role.name == "fpo_coordinator") else "FARMER")
+    fpo_id = pool.coordinator_id if pool else (lot.coordinator_id if seller_type == "FPO" else None)
+    contrib_cnt = len(pool.members or []) if pool else 1
+
     if not auction:
         lot.status = "in_auction"
         auction = Auction(
             auction_code=generate_code("AUC"),
             lot_id=lot.id,
             farmer_id=lot.farmer_id,
+            seller_type=seller_type,
+            fpo_id=fpo_id,
             status="OPEN",
             max_buyers=max(3, len(buyer_ids)),
             deadline_at=utc_now() + timedelta(hours=duration_hours),
@@ -366,7 +396,7 @@ def deliver_proposals_to_buyers(
         buyer = db.get(Buyer, bid_id)
         if not buyer:
             continue
-        score, reasons = score_map.get(buyer.id, (0.0, ["Selected directly by farmer"]))
+        score, reasons = score_map.get(buyer.id, (0.0, ["Selected directly by seller"]))
         existing_prop = db.scalar(select(Proposal).where(Proposal.lot_id == lot.id, Proposal.buyer_id == buyer.id))
         if existing_prop:
             if not existing_prop.auction_id:
@@ -379,8 +409,15 @@ def deliver_proposals_to_buyers(
                 auction_id=auction.id,
                 farmer_id=lot.farmer_id,
                 buyer_id=buyer.id,
+                seller_type=seller_type,
+                fpo_id=fpo_id,
+                contributing_farmers_count=contrib_cnt,
                 status="sent",
-                message=message.strip() or f"Farmer offered {float(lot.quantity_kg):,.0f} kg of {lot.variety_name} ({lot.crop.name_en}).",
+                message=message.strip() or (
+                    f"FPO collective proposal ({contrib_cnt} farmers) for {float(lot.quantity_kg):,.0f} kg of {lot.variety_name} ({lot.crop.name_en})."
+                    if seller_type == "FPO"
+                    else f"Farmer offered {float(lot.quantity_kg):,.0f} kg of {lot.variety_name} ({lot.crop.name_en})."
+                ),
                 match_score=Decimal(str(score)),
                 match_reasons=reasons,
             )
@@ -472,16 +509,16 @@ def list_proposals(
 
 @router.get("/buyers/me/proposals")
 def list_my_incoming_proposals(
+    seller_type: str | None = Query(default=None),
     profile: Profile = Depends(require_roles("buyer")),
     db: Session = Depends(get_db),
 ):
     if not profile.buyer:
         raise HTTPException(status_code=404, detail="Buyer profile not found.")
-    rows = db.scalars(
-        select(Proposal)
-        .where(Proposal.buyer_id == profile.buyer.id)
-        .order_by(desc(Proposal.created_at))
-    ).all()
+    q = select(Proposal).where(Proposal.buyer_id == profile.buyer.id)
+    if seller_type and seller_type.upper() in ("FARMER", "FPO"):
+        q = q.where(Proposal.seller_type == seller_type.upper())
+    rows = db.scalars(q.order_by(desc(Proposal.created_at))).all()
     return {"proposals": [serialize_proposal(p, db) for p in rows]}
 
 

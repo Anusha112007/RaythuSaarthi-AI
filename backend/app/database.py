@@ -51,11 +51,29 @@ def _migrate_voice_session_columns() -> None:
         "voice_sessions": [
             ("farmer_id", "ALTER TABLE voice_sessions ADD COLUMN farmer_id VARCHAR(36)"),
             ("buyer_id", "ALTER TABLE voice_sessions ADD COLUMN buyer_id VARCHAR(36)"),
+            ("fpo_id", "ALTER TABLE voice_sessions ADD COLUMN fpo_id VARCHAR(36)"),
             ("active_auction_id", "ALTER TABLE voice_sessions ADD COLUMN active_auction_id VARCHAR(36)"),
             ("workflow_stage", "ALTER TABLE voice_sessions ADD COLUMN workflow_stage VARCHAR(40) DEFAULT 'COLLECTING_CROP_DETAILS'"),
             ("conversation_summary", "ALTER TABLE voice_sessions ADD COLUMN conversation_summary TEXT DEFAULT ''"),
             ("unread_events", "ALTER TABLE voice_sessions ADD COLUMN unread_events JSON DEFAULT '[]'"),
             ("last_activity_at", "ALTER TABLE voice_sessions ADD COLUMN last_activity_at DATETIME"),
+        ],
+        "auctions": [
+            ("seller_type", "ALTER TABLE auctions ADD COLUMN seller_type VARCHAR(20) DEFAULT 'FARMER'"),
+            ("fpo_id", "ALTER TABLE auctions ADD COLUMN fpo_id VARCHAR(36)"),
+        ],
+        "proposals": [
+            ("seller_type", "ALTER TABLE proposals ADD COLUMN seller_type VARCHAR(20) DEFAULT 'FARMER'"),
+            ("fpo_id", "ALTER TABLE proposals ADD COLUMN fpo_id VARCHAR(36)"),
+            ("contributing_farmers_count", "ALTER TABLE proposals ADD COLUMN contributing_farmers_count INTEGER DEFAULT 1"),
+        ],
+        "call_requests": [
+            ("seller_type", "ALTER TABLE call_requests ADD COLUMN seller_type VARCHAR(20) DEFAULT 'FARMER'"),
+            ("fpo_id", "ALTER TABLE call_requests ADD COLUMN fpo_id VARCHAR(36)"),
+        ],
+        "conference_rooms": [
+            ("seller_type", "ALTER TABLE conference_rooms ADD COLUMN seller_type VARCHAR(20) DEFAULT 'FARMER'"),
+            ("fpo_id", "ALTER TABLE conference_rooms ADD COLUMN fpo_id VARCHAR(36)"),
         ],
         "buyers": [
             ("profile_completed", "ALTER TABLE buyers ADD COLUMN profile_completed BOOLEAN DEFAULT 0"),

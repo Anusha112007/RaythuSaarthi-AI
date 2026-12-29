@@ -727,6 +727,9 @@ export const ConferenceRoomPage: React.FC = () => {
       : 'idle';
 
   const isDemoMode = conf?.conference_mode === 'single_laptop_demo';
+  const isFpoConf = conf?.seller_type === 'FPO';
+  const sellerLabel = isFpoConf ? 'FPO Representative' : 'Farmer';
+  const sellerShort = isFpoConf ? 'FPO' : 'Farmer';
   const terms = conf?.proposed_terms || {};
   const agreed = conf?.agreed_terms || {};
 
@@ -861,12 +864,12 @@ export const ConferenceRoomPage: React.FC = () => {
 
         {/* 3 Participant Cards Row */}
         <section className="grid gap-4 md:grid-cols-3">
-          {/* Farmer Card */}
+          {/* Farmer / FPO Representative Card */}
           <Card className={`relative transition ${farmerSpeaking ? 'ring-2 ring-emerald-500 shadow-lg' : ''}`}>
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                  Farmer
+                  {isFpoConf ? `FPO Representative (${conf.contributing_farmers_count || 1} farmers)` : 'Farmer'}
                 </span>
                 <h2 className="mt-2 text-lg font-extrabold">{conf.participants.farmer.name}</h2>
                 <p className="text-xs text-slate-500">{conf.participants.farmer.location}</p>
@@ -905,7 +908,7 @@ export const ConferenceRoomPage: React.FC = () => {
                 : processing
                 ? 'Analyzing & mediating...'
                 : recording
-                ? `Listening to ${activeRole === 'farmer' ? 'Farmer' : 'Buyer'}...`
+                ? `Listening to ${activeRole === 'farmer' ? sellerLabel : 'Buyer'}...`
                 : 'Ready — mediating silently'}
             </p>
             <p className="text-[10px] text-slate-500">Engine: {conf.participants.ai_broker.engine}</p>
@@ -968,7 +971,7 @@ export const ConferenceRoomPage: React.FC = () => {
                   }`}
                 >
                   <Mic className={`h-4 w-4 ${recording && activeRole === 'farmer' ? 'animate-pulse' : ''}`} />
-                  {recording && activeRole === 'farmer' ? 'Stop & Send (Farmer)' : 'Speak as Farmer'}
+                  {recording && activeRole === 'farmer' ? `Stop & Send (${sellerShort})` : `Speak as ${sellerShort}`}
                 </button>
 
                 <button
@@ -999,7 +1002,7 @@ export const ConferenceRoomPage: React.FC = () => {
                   onClick={() => setActiveRole('farmer')}
                   className={`rounded-lg px-2.5 py-1 font-bold ${activeRole === 'farmer' ? 'bg-emerald-100 text-emerald-800' : 'text-slate-400'}`}
                 >
-                  Farmer
+                  {sellerShort}
                 </button>
                 <button
                   type="button"
@@ -1086,7 +1089,7 @@ export const ConferenceRoomPage: React.FC = () => {
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${badge}`}>
-                          {m.speaker_role.replace('_', ' ')}
+                          {m.speaker_role === 'farmer' ? sellerShort : m.speaker_role.replace('_', ' ')}
                         </span>
                         <span className="text-xs font-bold">{m.speaker_name}</span>
                         {m.input_source === 'text_fallback' && (
@@ -1119,12 +1122,12 @@ export const ConferenceRoomPage: React.FC = () => {
             {conf.status !== 'ended' && (
               <form onSubmit={sendTextTurn} className="flex items-center gap-2 border-t border-sage-light/70 p-3 dark:border-emerald-900">
                 <span className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-bold uppercase text-white ${activeRole === 'farmer' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
-                  {activeRole}
+                  {activeRole === 'farmer' ? sellerShort : 'Buyer'}
                 </span>
                 <input
                   value={textDraft}
                   onChange={(e) => setTextDraft(e.target.value)}
-                  placeholder={`Fallback text as ${activeRole === 'farmer' ? 'Farmer' : 'Buyer'} (e.g., ₹168 ఇవ్వగలరా?)...`}
+                  placeholder={`Fallback text as ${activeRole === 'farmer' ? sellerLabel : 'Buyer'} (e.g., ₹168 ఇవ్వగలరా?)...`}
                   className="flex-1 rounded-xl border border-sage-light bg-canvas px-3 py-2 text-sm outline-none focus:border-forest dark:border-emerald-800 dark:bg-[#0b1411]"
                 />
                 <Button type="submit" size="sm" disabled={!textDraft.trim() || processing}>
@@ -1203,14 +1206,14 @@ export const ConferenceRoomPage: React.FC = () => {
               ) : (
                 <dl className="mt-3 space-y-1.5 text-xs">
                   <div className="flex justify-between"><dt className="text-slate-500">Quantity</dt><dd className="font-bold tabular-nums">{formatKg(terms.quantity_kg || 0)}</dd></div>
-                  <div className="flex justify-between"><dt className="text-slate-500">Original Farmer Expected</dt><dd className="tabular-nums">{terms.original_expected_price_per_kg ? `₹${terms.original_expected_price_per_kg}/kg` : 'Not specified'}</dd></div>
+                  <div className="flex justify-between"><dt className="text-slate-500">Original {sellerShort} Expected</dt><dd className="tabular-nums">{terms.original_expected_price_per_kg ? `₹${terms.original_expected_price_per_kg}/kg` : 'Not specified'}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Original Buyer Bid</dt><dd className="tabular-nums">{terms.original_bid_price_per_kg ? `₹${terms.original_bid_price_per_kg}/kg` : 'None yet'}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Latest Proposed Price</dt><dd className="font-extrabold text-amber-700 tabular-nums">₹{Number(terms.latest_price_per_kg || 0).toFixed(2)}/kg</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Mutually Confirmed Price</dt><dd className="font-extrabold text-emerald-700 tabular-nums">{agreed.mutually_confirmed_price_per_kg ? `₹${Number(agreed.mutually_confirmed_price_per_kg).toFixed(2)}/kg` : 'Pending both confirmations'}</dd></div>
                   <div className="flex justify-between border-t border-sage-light/60 pt-1.5"><dt className="text-slate-500">Gross Amount</dt><dd className="tabular-nums">{formatINR(terms.gross_amount || 0)}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Transport ({terms.transport_responsibility || 'buyer'})</dt><dd className="text-red-600 tabular-nums">− {formatINR(terms.transport_deduction || 0)}</dd></div>
                   <div className="flex justify-between"><dt className="text-slate-500">Other Deductions</dt><dd className="text-red-600 tabular-nums">− {formatINR(terms.other_deductions || 0)}</dd></div>
-                  <div className="flex justify-between border-t border-sage-light pt-2 text-base font-extrabold text-forest dark:border-emerald-900">
+                    <div className="flex justify-between border-t border-sage-light pt-2 text-base font-extrabold text-forest dark:border-emerald-900">
                     <dt>Expected Net Earnings</dt>
                     <dd className="tabular-nums">{formatINR(terms.net_amount || 0)}</dd>
                   </div>
@@ -1234,7 +1237,7 @@ export const ConferenceRoomPage: React.FC = () => {
                     onClick={() => confirmParty('farmer')}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    {conf.farmer_confirmed_at ? 'Farmer Confirmed' : 'Confirm Farmer'}
+                    {conf.farmer_confirmed_at ? `${sellerShort} Confirmed` : `Confirm ${sellerShort}`}
                   </Button>
                   <Button
                     size="sm"
@@ -1246,6 +1249,24 @@ export const ConferenceRoomPage: React.FC = () => {
                     {conf.buyer_confirmed_at ? 'Buyer Confirmed' : 'Confirm Buyer'}
                   </Button>
                 </div>
+
+                {isFpoConf && (conf.member_allocations || []).length > 0 && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-[11px] dark:border-emerald-900 dark:bg-emerald-950/20">
+                    <p className="mb-1.5 font-extrabold text-forest dark:text-emerald-300">
+                      Member-Wise Payout Preview ({conf.member_allocations!.length} farmers)
+                    </p>
+                    <div className="space-y-1">
+                      {conf.member_allocations!.map((al) => (
+                        <div key={al.member_id} className="flex items-center justify-between gap-2 border-b border-emerald-200/60 pb-1 last:border-0 last:pb-0">
+                          <span className="truncate font-semibold">{al.farmer_name} ({formatKg(al.contributed_qty_kg)} • {al.share_pct}%)</span>
+                          <span className="shrink-0 font-bold tabular-nums text-forest">
+                            {formatINR(al.gross_amount)} <span className="font-normal text-slate-500">(net {formatINR(al.net_amount)})</span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {conf.deal?.deal_token_code && (
                   <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-800 dark:bg-emerald-950/50">

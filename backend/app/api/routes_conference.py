@@ -30,12 +30,15 @@ from app.models import (
     Bid,
     Buyer,
     CallRequest,
+    CollectivePool,
     ConferenceMessage,
     ConferenceRoom,
+    CropContribution,
     CropLot,
     Deal,
     DealRevision,
     Farmer,
+    FPOCoordinator,
     Profile,
 )
 from app.security.auth import get_optional_profile
@@ -54,7 +57,8 @@ class CreateCallRequestPayload(BaseModel):
     bid_id: str | None = None
     farmer_id: str | None = None
     buyer_id: str | None = None
-    initiated_by_role: Literal["farmer", "buyer"] | None = None
+    fpo_id: str | None = None
+    initiated_by_role: Literal["farmer", "fpo", "buyer"] | None = None
     note: str = Field(default="", max_length=500)
 
 
@@ -259,9 +263,77 @@ def _serialize_message(m: ConferenceMessage) -> dict[str, Any]:
     }
 
 
-def _serialize_call_request(cr: CallRequest) -> dict[str, Any]:
+def _detect_fpo_context(db: Session, lot_id: str | None, auction_id: str | None = None) -> tuple[str, str | None, FPOCoordinator | None, CollectivePool | None, int]:
+    """Return (seller_type, fpo_id, fpo_obj, pool_obj, contributing_farmers_count)."""
+    pool = None
+    if lot_id:
+        pool = db.scalar(select(CollectivePool).where(CollectivePool.bulk_lot_id == lot_id))
+    if not pool and auction_id:
+        auc = db.get(Auction, auction_id)
+        if auc and auc.lot_id:
+            pool = db.scalar(select(CollectivePool).where(CollectivePool.bulk_lot_id == auc.lot_id))
+    if pool:
+        fpo = db.get(FPOCoordinator, pool.coordinator_id)
+        farmer_count = len({m.farmer_id for m in (pool.members or [])}) or 1
+        return "FPO", pool.coordinator_id, fpo, pool, farmer_count
+    if auction_id:
+        auc = db.get(Auction, auction_id)
+        if auc and getattr(auc, "seller_type", "FARMER") == "FPO" and getattr(auc, "fpo_id", None):
+            fpo = db.get(FPOCoordinator, auc.fpo_id)
+            return "FPO", auc.fpo_id, fpo, None, 1
+    return "FARMER", None, None, None, 1
+
+
+def _compute_member_allocations(pool: CollectivePool | None, price_per_kg: float, transport_ded: float = 0.0, other_ded: float = 0.0) -> list[dict[str, Any]]:
+    """Deterministic Decimal member-wise gross & proportional net payout breakdown."""
+    if not pool or not pool.members:
+        return []
+    price_dec = to_decimal(price_per_kg) if price_per_kg > 0 else Decimal("0.00")
+    total_ded = to_decimal(transport_ded) + to_decimal(other_ded)
+    total_gross = Decimal("0.00")
+    rows: list[dict[str, Any]] = []
+    members = list(pool.members)
+    running_ded = Decimal("0.00")
+    for idx, m in enumerate(members):
+        qty_dec = Decimal(str(m.contributed_qty_kg))
+        gross_dec = (qty_dec * price_dec).quantize(Decimal("0.01"))
+        total_gross += gross_dec
+        if idx == len(members) - 1:
+            ded_share = max(Decimal("0.00"), total_ded - running_ded)
+        else:
+            ded_share = (total_ded * Decimal(str(m.share_pct)) / Decimal("100.00")).quantize(Decimal("0.01"))
+            running_ded += ded_share
+        net_dec = max(Decimal("0.00"), gross_dec - ded_share)
+        rows.append({
+            "member_id": m.id,
+            "farmer_id": m.farmer_id,
+            "farmer_name": m.farmer.profile.full_name if (m.farmer and m.farmer.profile) else "Farmer",
+            "village": m.farmer.village if m.farmer else "",
+            "contributed_qty_kg": float(qty_dec),
+            "share_pct": float(m.share_pct),
+            "gross_amount": float(gross_dec),
+            "deduction_share": float(ded_share),
+            "net_amount": float(net_dec),
+        })
+    return rows
+
+
+def _serialize_call_request(cr: CallRequest, db: Session | None = None) -> dict[str, Any]:
     lot = cr.lot or (cr.auction.lot if cr.auction else None)
     bid = cr.bid
+    seller_type = getattr(cr, "seller_type", "FARMER") or "FARMER"
+    fpo_id = getattr(cr, "fpo_id", None)
+    fpo_name = None
+    contrib_count = 1
+    if db and (seller_type == "FPO" or fpo_id):
+        if fpo_id:
+            fpo = db.get(FPOCoordinator, fpo_id)
+            fpo_name = fpo.fpo_name if fpo else None
+        _, _, _, pool, c_cnt = _detect_fpo_context(db, cr.lot_id, cr.auction_id)
+        if pool:
+            contrib_count = c_cnt
+    elif cr.initiated_by_role == "fpo":
+        seller_type = "FPO"
     return {
         "id": cr.id,
         "request_code": cr.request_code,
@@ -270,11 +342,15 @@ def _serialize_call_request(cr: CallRequest) -> dict[str, Any]:
         "lot_id": cr.lot_id,
         "bid_id": cr.bid_id,
         "farmer_id": cr.farmer_id,
-        "farmer_name": cr.farmer.profile.full_name if (cr.farmer and cr.farmer.profile) else "Farmer",
+        "farmer_name": fpo_name if (seller_type == "FPO" and fpo_name) else (cr.farmer.profile.full_name if (cr.farmer and cr.farmer.profile) else "Farmer"),
         "farmer_location": f"{cr.farmer.village}, {cr.farmer.district}" if cr.farmer else "",
         "buyer_id": cr.buyer_id,
         "buyer_name": cr.buyer.business_name if cr.buyer else "Buyer",
         "buyer_city": cr.buyer.city if cr.buyer else "",
+        "seller_type": seller_type,
+        "fpo_id": fpo_id,
+        "fpo_name": fpo_name,
+        "contributing_farmers_count": contrib_count,
         "crop_name": lot.crop.name_en if (lot and lot.crop) else None,
         "variety_name": lot.variety_name if lot else None,
         "quantity_kg": float(lot.quantity_kg) if lot else None,
@@ -302,6 +378,27 @@ def _serialize_conference(room: ConferenceRoom, db: Session) -> dict[str, Any]:
         .where(ConferenceMessage.conference_id == room.id)
         .order_by(ConferenceMessage.created_at.asc())
     ).all()
+
+    seller_type = getattr(room, "seller_type", "FARMER") or "FARMER"
+    fpo_id = getattr(room, "fpo_id", None)
+    fpo_obj = db.get(FPOCoordinator, fpo_id) if fpo_id else None
+    _, det_fpo_id, det_fpo, pool_obj, contrib_count = _detect_fpo_context(db, room.lot_id, room.auction_id)
+    if det_fpo and not fpo_obj:
+        fpo_obj = det_fpo
+        fpo_id = det_fpo_id
+        seller_type = "FPO"
+
+    t = room.proposed_terms or {}
+    member_allocations = _compute_member_allocations(
+        pool_obj,
+        float(t.get("latest_price_per_kg") or 0),
+        float(t.get("transport_deduction") or 0),
+        float(t.get("other_deductions") or 0),
+    )
+
+    seller_name = fpo_obj.fpo_name if (seller_type == "FPO" and fpo_obj) else (room.farmer.profile.full_name if (room.farmer and room.farmer.profile) else "Farmer")
+    seller_loc = f"{fpo_obj.district}" if (seller_type == "FPO" and fpo_obj) else (f"{room.farmer.village}, {room.farmer.district}" if room.farmer else "")
+
     return {
         "id": room.id,
         "conference_id": room.id,
@@ -314,15 +411,21 @@ def _serialize_conference(room: ConferenceRoom, db: Session) -> dict[str, Any]:
         "lot_id": room.lot_id,
         "selected_bid_id": room.selected_bid_id,
         "deal_id": room.deal_id,
+        "seller_type": seller_type,
+        "fpo_id": fpo_id,
+        "fpo_name": fpo_obj.fpo_name if fpo_obj else None,
+        "contributing_farmers_count": contrib_count,
+        "member_allocations": member_allocations,
         "conference_mode": room.conference_mode,
         "status": room.status,
         "language": room.language,
         "participants": {
             "farmer": {
-                "id": room.farmer_id,
-                "profile_id": room.farmer.profile_id if room.farmer else None,
-                "name": room.farmer.profile.full_name if (room.farmer and room.farmer.profile) else "Farmer",
-                "location": f"{room.farmer.village}, {room.farmer.district}" if room.farmer else "",
+                "id": fpo_id if (seller_type == "FPO" and fpo_id) else room.farmer_id,
+                "profile_id": fpo_obj.profile_id if (seller_type == "FPO" and fpo_obj) else (room.farmer.profile_id if room.farmer else None),
+                "name": seller_name,
+                "location": seller_loc,
+                "role_label": "FPO REPRESENTATIVE" if seller_type == "FPO" else "FARMER",
                 "joined_at": room.farmer_joined_at.isoformat() if room.farmer_joined_at else None,
                 "confirmed_at": room.farmer_confirmed_at.isoformat() if room.farmer_confirmed_at else None,
             },
@@ -410,27 +513,30 @@ def _fallback_intro_text(room: ConferenceRoom, lang: str) -> str:
     qty = float(t.get("quantity_kg") or 0)
     price = float(t.get("latest_price_per_kg") or 0)
     net = float(t.get("net_amount") or 0)
+    is_fpo = (getattr(room, "seller_type", "FARMER") == "FPO")
     farmer_name = room.farmer.profile.full_name if (room.farmer and room.farmer.profile) else "Farmer"
     buyer_name = room.buyer.business_name if room.buyer else "Buyer"
+    seller_en = "FPO Representative" if is_fpo else farmer_name
+    seller_te = "FPO ప్రతినిధి" if is_fpo else f"రైతు {farmer_name}"
     if lang == "en":
         if price > 0:
             return (
-                f"Hello {farmer_name} and {buyer_name}! You are now connected in conference {room.conference_code}. "
+                f"Hello {seller_en} and {buyer_name}! You are now connected in conference {room.conference_code}. "
                 f"We are discussing {qty:,.0f} kg of {crop}. The current offer is ₹{price:,.0f}/kg (net ₹{net:,.0f} after deductions). "
                 "Please discuss price, transport, and payment terms freely — I will summarize and record confirmed terms."
             )
         return (
-            f"Hello {farmer_name} and {buyer_name}! You are now connected in conference {room.conference_code} "
+            f"Hello {seller_en} and {buyer_name}! You are now connected in conference {room.conference_code} "
             f"for {qty:,.0f} kg of {crop}. Please share your proposed price, transport, and payment terms."
         )
     if price > 0:
         return (
-            f"నమస్కారం! రైతు {farmer_name} మరియు కొనుగోలుదారు {buyer_name} ఇద్దరినీ {room.conference_code} కాల్‌లో కనెక్ట్ చేశాను. "
-            f"రైతు దగ్గర {qty:,.0f} కిలోల {crop} ఉంది. ప్రస్తుత ఆఫర్ కిలోకి ₹{price:,.0f} (నికర మొత్తం ₹{net:,.0f}). "
+            f"నమస్కారం! {seller_te} మరియు కొనుగోలుదారు {buyer_name} ఇద్దరినీ {room.conference_code} కాల్‌లో కనెక్ట్ చేశాను. "
+            f"ఇక్కడ {qty:,.0f} కిలోల {crop} ఉంది. ప్రస్తుత ఆఫర్ కిలోకి ₹{price:,.0f} (నికర మొత్తం ₹{net:,.0f}). "
             "ఇప్పుడు ధర, రవాణా, చెల్లింపు షరతులపై నేరుగా చర్చించుకోండి — నేను మధ్యవర్తిగా సహాయం చేస్తాను."
         )
     return (
-        f"నమస్కారం! రైతు {farmer_name} మరియు కొనుగోలుదారు {buyer_name} ఇద్దరినీ {room.conference_code} కాల్‌లో కనెక్ట్ చేశాను. "
+        f"నమస్కారం! {seller_te} మరియు కొనుగోలుదారు {buyer_name} ఇద్దరినీ {room.conference_code} కాల్‌లో కనెక్ట్ చేశాను. "
         f"{qty:,.0f} కిలోల {crop} గురించి మీ ధర, రవాణా, చెల్లింపు వివరాలను చర్చించుకోండి."
     )
 
@@ -526,8 +632,15 @@ async def _run_ai_mediator(
         f"[{m.speaker_role.upper()} - {m.speaker_name}]: {m.transcript}"
         for m in recent
     ]
+    is_fpo = (getattr(room, "seller_type", "FARMER") == "FPO")
+    fpo_label = None
+    if is_fpo and getattr(room, "fpo_id", None):
+        fpo_obj = db.get(FPOCoordinator, room.fpo_id)
+        fpo_label = fpo_obj.fpo_name if fpo_obj else "FPO Representative"
     ctx = {
         "conference_code": room.conference_code,
+        "seller_type": "FPO" if is_fpo else "FARMER",
+        "seller_label": fpo_label if is_fpo else (room.farmer.profile.full_name if (room.farmer and room.farmer.profile) else "Farmer"),
         "farmer_name": room.farmer.profile.full_name if (room.farmer and room.farmer.profile) else "Farmer",
         "buyer_name": room.buyer.business_name if room.buyer else "Buyer",
         "proposed_terms": room.proposed_terms or {},
@@ -660,6 +773,7 @@ def _find_or_create_room(
         bid_id = bid_id or deal.bid_id
 
     code = generate_code("CONF")
+    seller_type, fpo_id, _, _, _ = _detect_fpo_context(db, lot.id if lot else lot_id, auction_id)
     room = ConferenceRoom(
         conference_code=code,
         livekit_room=f"rythubid-{code.lower()}",
@@ -670,6 +784,8 @@ def _find_or_create_room(
         deal_id=deal.id if deal else deal_id,
         farmer_id=farmer_id,
         buyer_id=buyer_id,
+        seller_type=seller_type,
+        fpo_id=fpo_id,
         conference_mode=conference_mode,
         status="confirmed" if (deal and deal.status == "CONDITIONALLY_CONFIRMED") else "active",
         proposed_terms=_build_initial_terms(lot, bid, deal),
@@ -733,8 +849,16 @@ async def create_call_request(
         raise HTTPException(status_code=404, detail="Farmer or Buyer not found.")
 
     init_role = payload.initiated_by_role or (
-        "buyer" if (actor and actor.role.name == "buyer") else "farmer"
+        "buyer" if (actor and actor.role.name == "buyer")
+        else "fpo" if (actor and actor.role.name == "fpo_coordinator")
+        else "farmer"
     )
+    seller_type, det_fpo_id, det_fpo, _, _ = _detect_fpo_context(db, lot.id if lot else payload.lot_id, auc.id if auc else payload.auction_id)
+    fpo_id = payload.fpo_id or det_fpo_id
+    if init_role == "fpo" or (actor and actor.role.name == "fpo_coordinator" and actor.coordinator):
+        seller_type = "FPO"
+        fpo_id = fpo_id or (actor.coordinator.id if (actor and actor.coordinator) else None)
+    fpo_obj = db.get(FPOCoordinator, fpo_id) if fpo_id else det_fpo
 
     # Deduplicate active pending request for same pair & auction
     dup_q = select(CallRequest).where(
@@ -746,7 +870,7 @@ async def create_call_request(
         dup_q = dup_q.where(CallRequest.auction_id == auc.id)
     existing = db.scalar(dup_q)
     if existing:
-        return {"duplicate": True, "call_request": _serialize_call_request(existing)}
+        return {"duplicate": True, "call_request": _serialize_call_request(existing, db)}
 
     cr = CallRequest(
         request_code=generate_code("CALL"),
@@ -755,6 +879,8 @@ async def create_call_request(
         bid_id=bid.id if bid else None,
         farmer_id=farmer.id,
         buyer_id=buyer.id,
+        seller_type=seller_type,
+        fpo_id=fpo_id,
         initiated_by_role=init_role,
         initiated_by_profile_id=actor.id if actor else None,
         status="pending",
@@ -763,8 +889,12 @@ async def create_call_request(
     db.add(cr)
     db.flush()
 
-    recipient_profile = buyer.profile_id if init_role == "farmer" else farmer.profile_id
-    sender_label = farmer.profile.full_name if init_role == "farmer" else buyer.business_name
+    if init_role in ("farmer", "fpo"):
+        recipient_profile = buyer.profile_id
+        sender_label = (fpo_obj.fpo_name if fpo_obj else "FPO") if init_role == "fpo" else farmer.profile.full_name
+    else:
+        recipient_profile = (fpo_obj.profile_id if (seller_type == "FPO" and fpo_obj) else farmer.profile_id)
+        sender_label = buyer.business_name
     notify_user(
         db,
         recipient_profile,
@@ -774,11 +904,11 @@ async def create_call_request(
         entity_type="call_request",
         entity_id=cr.id,
     )
-    log_audit(db, "call_request.created", "call_request", cr.id, actor, {"initiated_by": init_role, "auction_id": cr.auction_id})
+    log_audit(db, "call_request.created", "call_request", cr.id, actor, {"initiated_by": init_role, "seller_type": seller_type, "fpo_id": fpo_id, "auction_id": cr.auction_id})
     db.commit()
     db.refresh(cr)
 
-    ser = _serialize_call_request(cr)
+    ser = _serialize_call_request(cr, db)
     await ws_manager.broadcast_dashboard("call_request.created", ser)
     if cr.auction_id:
         await ws_manager.broadcast_auction(cr.auction_id, "call_request.created", ser)
@@ -803,8 +933,10 @@ def list_call_requests(
             q = q.where(CallRequest.farmer_id == actor.farmer.id)
         elif role == "buyer" and actor.buyer:
             q = q.where(CallRequest.buyer_id == actor.buyer.id)
+        elif role == "fpo_coordinator" and actor.coordinator:
+            q = q.where(CallRequest.fpo_id == actor.coordinator.id)
     rows = db.scalars(q.limit(60)).all()
-    return {"call_requests": [_serialize_call_request(r) for r in rows]}
+    return {"call_requests": [_serialize_call_request(r, db) for r in rows]}
 
 
 @router.post("/call-requests/{request_id}/respond")
@@ -820,10 +952,11 @@ async def respond_call_request(
     if not cr:
         raise HTTPException(status_code=404, detail="Call request not found.")
 
-    if actor and actor.role.name not in ("admin", "fpo_coordinator"):
+    if actor and actor.role.name not in ("admin",):
         is_farmer = actor.role.name == "farmer" and actor.farmer and actor.farmer.id == cr.farmer_id
         is_buyer = actor.role.name == "buyer" and actor.buyer and actor.buyer.id == cr.buyer_id
-        if not (is_farmer or is_buyer):
+        is_fpo = actor.role.name == "fpo_coordinator" and actor.coordinator and (cr.fpo_id == actor.coordinator.id or (cr.farmer and cr.farmer.coordinator_id == actor.coordinator.id))
+        if not (is_farmer or is_buyer or is_fpo):
             raise HTTPException(status_code=403, detail="Not authorized to respond to this call request.")
 
     # Idempotent accept: if already accepted with a room, return the SAME unique room!
@@ -832,7 +965,7 @@ async def respond_call_request(
             existing_room = db.get(ConferenceRoom, cr.conference_id)
             if existing_room:
                 return {
-                    "call_request": _serialize_call_request(cr),
+                    "call_request": _serialize_call_request(cr, db),
                     "conference": _serialize_conference(existing_room, db),
                     "already_accepted": True,
                 }
@@ -847,14 +980,22 @@ async def respond_call_request(
             conference_mode=payload.conference_mode,
             language=payload.language,
         )
+        if getattr(cr, "seller_type", "FARMER") == "FPO":
+            room.seller_type = "FPO"
+            room.fpo_id = cr.fpo_id or room.fpo_id
         cr.status = "accepted"
         cr.response_note = payload.note.strip()
         cr.conference_id = room.id
         cr.responded_at = utc_now()
         log_audit(db, "call_request.accepted", "call_request", cr.id, actor, {"conference_id": room.id, "created": created})
+        notify_target = cr.farmer.profile_id if cr.initiated_by_role in ("farmer", "fpo") else cr.buyer.profile_id
+        if cr.initiated_by_role == "fpo" and cr.fpo_id:
+            fpo_obj = db.get(FPOCoordinator, cr.fpo_id)
+            if fpo_obj:
+                notify_target = fpo_obj.profile_id
         notify_user(
             db,
-            cr.farmer.profile_id if cr.initiated_by_role == "farmer" else cr.buyer.profile_id,
+            notify_target,
             title=f"Call Accepted — {room.conference_code}",
             message="The 3-way AI voice conference room is now ready. Open the conference link to begin.",
             category="conference",
@@ -867,9 +1008,9 @@ async def respond_call_request(
         if created:
             await _append_intro_if_empty(room, db)
 
-        ser_cr = _serialize_call_request(cr)
+        ser_cr = _serialize_call_request(cr, db)
         ser_conf = _serialize_conference(room, db)
-        await ws_manager.broadcast_dashboard("conference.created", {"call_request": ser_cr, "conference": {"id": room.id, "conference_code": room.conference_code, "auction_id": room.auction_id, "farmer_id": room.farmer_id, "buyer_id": room.buyer_id}})
+        await ws_manager.broadcast_dashboard("conference.created", {"call_request": ser_cr, "conference": {"id": room.id, "conference_code": room.conference_code, "auction_id": room.auction_id, "farmer_id": room.farmer_id, "buyer_id": room.buyer_id, "seller_type": room.seller_type, "fpo_id": room.fpo_id}})
         if cr.auction_id:
             await ws_manager.broadcast_auction(cr.auction_id, "conference.created", {"conference_id": room.id, "conference_code": room.conference_code})
         return {"call_request": ser_cr, "conference": ser_conf, "already_accepted": not created}
@@ -881,7 +1022,7 @@ async def respond_call_request(
     log_audit(db, f"call_request.{cr.status}", "call_request", cr.id, actor, {"note": cr.response_note})
     db.commit()
     db.refresh(cr)
-    ser_cr = _serialize_call_request(cr)
+    ser_cr = _serialize_call_request(cr, db)
     await ws_manager.broadcast_dashboard("call_request.responded", ser_cr)
     return {"call_request": ser_cr, "conference": None}
 
@@ -899,6 +1040,8 @@ def list_conferences(
             q = q.where(ConferenceRoom.farmer_id == actor.farmer.id)
         elif role == "buyer" and actor.buyer:
             q = q.where(ConferenceRoom.buyer_id == actor.buyer.id)
+        elif role == "fpo_coordinator" and actor.coordinator:
+            q = q.where(ConferenceRoom.fpo_id == actor.coordinator.id)
     rooms = db.scalars(q.limit(40)).all()
     return {
         "conferences": [
@@ -1464,8 +1607,16 @@ async def confirm_conference_deal(
             raise HTTPException(status_code=401, detail="Sign in to confirm terms in Real Multi-Participant mode.")
         role_name = actor.role.name if actor.role else ""
         if role_name != "admin":
-            if payload.party == "farmer" and not (role_name == "farmer" and actor.farmer and actor.farmer.id == room.farmer_id):
-                raise HTTPException(status_code=403, detail="Only the participating Farmer can confirm the farmer side in Real mode.")
+            if payload.party == "farmer":
+                is_owner_farmer = role_name == "farmer" and actor.farmer and actor.farmer.id == room.farmer_id
+                is_owner_fpo = (
+                    getattr(room, "seller_type", "FARMER") == "FPO"
+                    and role_name == "fpo_coordinator"
+                    and actor.coordinator
+                    and actor.coordinator.id == getattr(room, "fpo_id", None)
+                )
+                if not (is_owner_farmer or is_owner_fpo):
+                    raise HTTPException(status_code=403, detail="Only the participating Farmer or FPO Representative can confirm the seller side in Real mode.")
             if payload.party == "buyer" and not (role_name == "buyer" and actor.buyer and actor.buyer.id == room.buyer_id):
                 raise HTTPException(status_code=403, detail="Only the participating Buyer can confirm the buyer side in Real mode.")
     else:
@@ -1599,6 +1750,31 @@ async def confirm_conference_deal(
 
         if deal_created_or_updated:
             room.deal_id = deal_created_or_updated.id
+            # If collective FPO deal, mark pool confirmed + notify contributing member farmers with exact share!
+            pool_obj = db.scalar(select(CollectivePool).where(CollectivePool.bulk_lot_id == room.lot_id)) if room.lot_id else None
+            if pool_obj:
+                pool_obj.status = "deal_confirmed"
+                allocs = _compute_member_allocations(
+                    pool_obj,
+                    float(deal_created_or_updated.agreed_price_per_kg),
+                    float(deal_created_or_updated.transport_deduction),
+                    float(deal_created_or_updated.other_deductions),
+                )
+                for m, al in zip(pool_obj.members, allocs):
+                    contrib = db.scalar(select(CropContribution).where(CropContribution.lot_id == m.source_lot_id))
+                    if contrib:
+                        contrib.status = "reserved"
+                        contrib.reserved_qty_kg = contrib.authorised_qty_kg
+                    if m.farmer:
+                        notify_user(
+                            db,
+                            m.farmer.profile_id,
+                            title=f"FPO Deal Confirmed — {deal_created_or_updated.deal_token_code}",
+                            message=f"Pool {pool_obj.pool_code} agreed at ₹{deal_created_or_updated.agreed_price_per_kg}/kg. Your share ({al['share_pct']}%): gross ₹{al['gross_amount']:,.0f}, est. net ₹{al['net_amount']:,.0f} (pending physical inspection).",
+                            category="member.transaction.updated",
+                            entity_type="deal",
+                            entity_id=deal_created_or_updated.id,
+                        )
             token_msg = ConferenceMessage(
                 conference_id=room.id,
                 participant_id="ai-broker",
@@ -1613,9 +1789,14 @@ async def confirm_conference_deal(
                 metadata_json={"kind": "deal_token_generated", "deal_token_code": deal_created_or_updated.deal_token_code},
             )
             db.add(token_msg)
+            seller_notify_profile = room.farmer.profile_id
+            if getattr(room, "seller_type", "FARMER") == "FPO" and getattr(room, "fpo_id", None):
+                fpo_rec = db.get(FPOCoordinator, room.fpo_id)
+                if fpo_rec:
+                    seller_notify_profile = fpo_rec.profile_id
             notify_user(
                 db,
-                room.farmer.profile_id,
+                seller_notify_profile,
                 title=f"Conditional Deal Confirmed ({deal_created_or_updated.deal_token_code})",
                 message=f"Agreed ₹{deal_created_or_updated.agreed_price_per_kg}/kg — expected net ₹{deal_created_or_updated.net_amount:,.0f}. Physical inspection pending.",
                 category="deal_confirmed",

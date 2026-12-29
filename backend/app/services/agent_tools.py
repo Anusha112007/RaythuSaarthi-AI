@@ -303,8 +303,66 @@ GEMINI_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
     },
     {
         "name": "get_incoming_farmer_proposals",
-        "description": "Retrieve actual incoming crop proposals sent by farmers to this buyer account from the database.",
+        "description": "Retrieve actual incoming crop proposals sent by Individual Farmers or FPOs to this buyer account from the database.",
         "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "get_fpo_profile",
+        "description": "Retrieve the authenticated FPO's profile (name, district, member count).",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "get_fpo_members",
+        "description": "List approved and pending member farmers under this FPO.",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "get_collective_inventory",
+        "description": "Dynamically retrieve real crop-wise & variety-wise authorised collective inventory (available, reserved, sold kg, and contributing farmer counts) for this FPO.",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "submit_crop_contribution_to_fpo",
+        "description": "Allow a farmer linked to an FPO to explicitly authorise a crop quantity and minimum acceptable price for collective FPO marketing.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "crop_name": {"type": "STRING"},
+                "variety_name": {"type": "STRING"},
+                "quantity": {"type": "NUMBER"},
+                "unit": {"type": "STRING", "description": "kg, quintal, or tonne"},
+                "min_price_per_kg": {"type": "NUMBER"},
+                "quality_grade": {"type": "STRING"},
+                "explicit_authorisation": {"type": "BOOLEAN"},
+            },
+            "required": ["crop_name", "quantity", "explicit_authorisation"],
+        },
+    },
+    {
+        "name": "create_collective_crop_lot",
+        "description": "Aggregate 2+ available same-crop member lots/contributions into a single FPO collective bulk CropLot ready for registered buyer matching.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "title": {"type": "STRING"},
+                "lot_ids": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "contribution_ids": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "expected_price_per_kg": {"type": "NUMBER"},
+            },
+            "required": ["title"],
+        },
+    },
+    {
+        "name": "get_member_earnings_breakdown",
+        "description": "Calculate exact deterministic per-farmer gross/net payout breakdown for a collective pool at a given price per kg.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "pool_id": {"type": "STRING"},
+                "price_per_kg": {"type": "NUMBER"},
+                "deductions": {"type": "NUMBER"},
+            },
+        },
     },
 ]
 
@@ -951,5 +1009,166 @@ def execute_agent_tool(
             select(Proposal).where(Proposal.buyer_id == buyer_id).order_by(Proposal.created_at.desc()).limit(20)
         ).all()
         return {"count": len(rows), "proposals": [serialize_proposal(p, db) for p in rows]}, events
+
+    if name == "get_fpo_profile":
+        from app.models import FPOCoordinator
+        fpo_id = ctx.get("fpo_id") or (actor.coordinator.id if actor and actor.coordinator else None)
+        fpo = db.get(FPOCoordinator, fpo_id) if fpo_id else None
+        if not fpo:
+            return {"error": "No FPO coordinator account linked to this session."}, events
+        members = db.scalars(select(Farmer).where(Farmer.coordinator_id == fpo.id)).all()
+        return {
+            "fpo_id": fpo.id,
+            "fpo_name": fpo.fpo_name,
+            "district": fpo.district,
+            "state": fpo.state,
+            "member_farmers_count": len(members),
+        }, events
+
+    if name == "get_fpo_members":
+        fpo_id = ctx.get("fpo_id") or (actor.coordinator.id if actor and actor.coordinator else None)
+        if not fpo_id:
+            return {"error": "No FPO account linked."}, events
+        members = db.scalars(select(Farmer).where(Farmer.coordinator_id == fpo_id)).all()
+        return {
+            "count": len(members),
+            "members": [
+                {"farmer_id": f.id, "name": f.profile.full_name if f.profile else "Farmer", "village": f.village, "district": f.district}
+                for f in members
+            ],
+        }, events
+
+    if name == "get_collective_inventory":
+        from app.api.routes_fpo import compute_collective_inventory
+        fpo_id = ctx.get("fpo_id") or (actor.coordinator.id if actor and actor.coordinator else None)
+        if not fpo_id:
+            return {"error": "No FPO account linked."}, events
+        inv = compute_collective_inventory(db, fpo_id)
+        return inv, events
+
+    if name == "submit_crop_contribution_to_fpo":
+        from app.models import FPOCoordinator
+        from app.api.routes_fpo import CreateContributionPayload, _serialize_contribution, create_contribution_record
+        if not args.get("explicit_authorisation"):
+            return {"status": "awaiting_authorisation", "message": "Obtain explicit farmer authorisation before submitting crop to FPO."}, events
+        farmer = _resolve_farmer(db, actor, ctx)
+        if not farmer.coordinator_id:
+            return {"error": "Farmer is not linked to an approved FPO yet."}, events
+        fpo = db.get(FPOCoordinator, farmer.coordinator_id)
+        if not fpo:
+            return {"error": "Linked FPO not found."}, events
+        pl = CreateContributionPayload(
+            fpo_id=fpo.id,
+            crop_name=args["crop_name"],
+            variety_name=args.get("variety_name") or args["crop_name"],
+            quantity=float(args["quantity"]),
+            unit=args.get("unit") if args.get("unit") in ("kg", "quintal", "tonne") else "kg",
+            min_price_per_kg=float(args["min_price_per_kg"]) if args.get("min_price_per_kg") else None,
+            quality_grade=args.get("quality_grade") or "Standard",
+            explicit_authorisation=True,
+        )
+        cc = create_contribution_record(db, farmer, fpo, pl, actor)
+        ctx["lot_id"] = cc.lot_id
+        session.extracted_payload = ctx
+        db.commit()
+        ser = _serialize_contribution(cc)
+        events.append({"scope": "dashboard", "event": "crop_contribution.created", "data": ser})
+        return {"status": "contribution_saved", "contribution": ser}, events
+
+    if name == "create_collective_crop_lot":
+        from app.models import CollectivePool, CollectivePoolMember, FPOCoordinator
+        from app.api.routes_fpo import _serialize_pool
+        fpo_id = ctx.get("fpo_id") or (actor.coordinator.id if actor and actor.coordinator else None)
+        fpo = db.get(FPOCoordinator, fpo_id) if fpo_id else None
+        if not fpo:
+            return {"error": "No FPO account linked."}, events
+        lot_ids = list(args.get("lot_ids") or [])
+        if not lot_ids:
+            avail_lots = db.scalars(select(CropLot).where(CropLot.coordinator_id == fpo.id, CropLot.status == "confirmed")).all()
+            if len(avail_lots) >= 2:
+                first_cid = avail_lots[0].crop_id
+                lot_ids = [l.id for l in avail_lots if l.crop_id == first_cid]
+        if len(lot_ids) < 2:
+            return {"error": "Need at least 2 available same-crop member lots to form a collective lot."}, events
+        valid_lots = [db.get(CropLot, lid) for lid in lot_ids]
+        valid_lots = [l for l in valid_lots if l and l.status not in ("sold", "reserved", "pooled")]
+        if len(valid_lots) < 2:
+            return {"error": "Fewer than 2 eligible unpooled lots available."}, events
+        total_qty = sum((Decimal(str(l.quantity_kg)) for l in valid_lots), Decimal("0.00"))
+        first = valid_lots[0]
+        exp_p = Decimal(str(args["expected_price_per_kg"])) if args.get("expected_price_per_kg") else first.expected_price_per_kg
+        bulk_lot = CropLot(
+            farmer_id=first.farmer_id,
+            coordinator_id=fpo.id,
+            crop_id=first.crop_id,
+            variety_name=first.variety_name,
+            input_quantity=total_qty,
+            input_unit="kg",
+            quantity_kg=total_qty,
+            village=first.village,
+            district=fpo.district,
+            pickup_location=f"{fpo.fpo_name} Collection Center, {fpo.district}",
+            declared_quality=first.declared_quality,
+            expected_price_per_kg=exp_p,
+            status="confirmed",
+            is_demo=False,
+        )
+        db.add(bulk_lot)
+        db.flush()
+        pool = CollectivePool(
+            pool_code=generate_code("POOL"),
+            coordinator_id=fpo.id,
+            title=args.get("title") or f"{fpo.fpo_name} Bulk {first.variety_name}",
+            crop_name=first.crop.name_en if first.crop else "Produce",
+            variety_name=first.variety_name,
+            total_quantity_kg=total_qty,
+            bulk_lot_id=bulk_lot.id,
+            expected_price_per_kg=exp_p,
+            status="active",
+        )
+        db.add(pool)
+        db.flush()
+        for src_lot in valid_lots:
+            qty = Decimal(str(src_lot.quantity_kg))
+            share = ((qty / total_qty) * Decimal("100.00")).quantize(Decimal("0.01"))
+            db.add(CollectivePoolMember(pool_id=pool.id, farmer_id=src_lot.farmer_id, source_lot_id=src_lot.id, contributed_qty_kg=qty, share_pct=share))
+            src_lot.status = "pooled"
+        ctx["lot_id"] = bulk_lot.id
+        ctx["pool_id"] = pool.id
+        session.extracted_payload = ctx
+        db.commit()
+        ser = _serialize_pool(pool, db)
+        events.append({"scope": "dashboard", "event": "collective_lot.created", "data": ser})
+        return {"status": "collective_lot_created", "pool": ser}, events
+
+    if name == "get_member_earnings_breakdown":
+        from app.models import CollectivePool
+        pool_id = args.get("pool_id") or ctx.get("pool_id")
+        pool = db.get(CollectivePool, pool_id) if pool_id else None
+        if not pool:
+            fpo_id = ctx.get("fpo_id") or (actor.coordinator.id if actor and actor.coordinator else None)
+            if fpo_id:
+                pool = db.scalar(select(CollectivePool).where(CollectivePool.coordinator_id == fpo_id).order_by(CollectivePool.created_at.desc()).limit(1))
+        if not pool:
+            return {"error": "No collective pool found."}, events
+        price = Decimal(str(args.get("price_per_kg") or pool.expected_price_per_kg or 0))
+        ded = Decimal(str(args.get("deductions") or 0))
+        total_qty = Decimal(str(pool.total_quantity_kg))
+        gross_total = (price * total_qty).quantize(Decimal("0.01"))
+        net_total = max(Decimal("0.00"), gross_total - ded)
+        breakdown = []
+        for m in (pool.members or []):
+            qty = Decimal(str(m.contributed_qty_kg))
+            m_gross = (price * qty).quantize(Decimal("0.01"))
+            share = (qty / total_qty) if total_qty > 0 else Decimal("0")
+            m_net = (net_total * share).quantize(Decimal("0.01"))
+            breakdown.append({
+                "farmer_name": m.farmer.profile.full_name if (m.farmer and m.farmer.profile) else "Farmer",
+                "contributed_qty_kg": float(qty),
+                "share_pct": float(m.share_pct),
+                "gross_earnings": float(m_gross),
+                "net_earnings": float(m_net),
+            })
+        return {"pool_code": pool.pool_code, "price_per_kg": float(price), "gross_total": float(gross_total), "net_total": float(net_total), "members": breakdown}, events
 
     return {"error": f"Unknown tool '{name}'."}, events

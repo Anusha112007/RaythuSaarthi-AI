@@ -201,15 +201,17 @@ export const BuyerPurchasingProfileCard: React.FC<Props> = ({ onProfileSaved }) 
 export const IncomingProposalsCard: React.FC<Props> = ({ onOpenBidForAuctionId }) => {
   const { lastWsEvent, wsReconnectCount, pushToast } = useApp();
   const [proposals, setProposals] = useState<any[]>([]);
+  const [sellerFilter, setSellerFilter] = useState<'ALL' | 'FARMER' | 'FPO'>('ALL');
 
   const load = useCallback(async () => {
     try {
-      const res = await apiFetch<{ proposals: any[] }>('/api/buyers/me/proposals');
+      const qs = sellerFilter === 'ALL' ? '' : `?seller_type=${sellerFilter}`;
+      const res = await apiFetch<{ proposals: any[] }>(`/api/buyers/me/proposals${qs}`);
       setProposals(res.proposals || []);
     } catch {
       // ignore
     }
-  }, []);
+  }, [sellerFilter]);
 
   useEffect(() => {
     load();
@@ -247,33 +249,61 @@ export const IncomingProposalsCard: React.FC<Props> = ({ onOpenBidForAuctionId }
     }
   };
 
-  if (proposals.length === 0) return null;
+  if (proposals.length === 0 && sellerFilter === 'ALL') return null;
 
   return (
     <Card className="border-blue-200 dark:border-blue-900">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Inbox className="h-4 w-4 text-blue-700 dark:text-blue-400" />
-          <h2 className="text-base font-extrabold">Incoming Farmer Proposals</h2>
+          <h2 className="text-base font-extrabold">Incoming Proposals (Farmers &amp; FPOs)</h2>
           <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
             {proposals.filter((p) => p.status === 'sent').length} new
           </span>
         </div>
-        <Button size="sm" variant="ghost" onClick={load}>Refresh</Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['ALL', 'FARMER', 'FPO'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setSellerFilter(f)}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                sellerFilter === f
+                  ? f === 'FPO'
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-blue-700 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+              }`}
+            >
+              {f === 'ALL' ? 'All' : f === 'FARMER' ? 'Individual Farmer' : 'FPO Collective'}
+            </button>
+          ))}
+          <Button size="sm" variant="ghost" onClick={load}>Refresh</Button>
+        </div>
       </div>
       <div className="mt-3 space-y-2.5">
-        {proposals.map((p) => (
-          <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sage-light/70 bg-canvas p-3.5 text-xs dark:border-emerald-900 dark:bg-[#0e1714]">
+        {proposals.length === 0 && (
+          <p className="rounded-xl bg-canvas p-4 text-center text-xs text-slate-500 dark:bg-[#0e1714]">
+            No {sellerFilter === 'FPO' ? 'FPO Collective' : 'Individual Farmer'} proposals yet.
+          </p>
+        )}
+        {proposals.map((p) => {
+          const isFpo = p.seller_type === 'FPO';
+          return (
+          <div key={p.id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-xs dark:bg-[#0e1714] ${isFpo ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-800' : 'border-sage-light/70 bg-canvas dark:border-emerald-900'}`}>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono font-bold text-blue-700">{p.proposal_code}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${isFpo ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'}`}>
+                  {isFpo ? `FPO Collective Lot (${p.contributing_farmers_count || 1} farmers)` : 'Individual Farmer'}
+                </span>
                 <StatusBadge status={p.status} />
               </div>
               <p className="mt-1 text-sm font-bold">
                 {p.crop_name} — {p.variety_name} • {formatKg(p.quantity_kg)}
               </p>
               <p className="text-slate-500">
-                Farmer: <strong>{p.farmer_name}</strong> ({p.farmer_location}) • Expected: <strong>{p.expected_price_per_kg ? formatINR(p.expected_price_per_kg) : 'Open'}/kg</strong> • Quality: {p.declared_quality}
+                {isFpo ? 'FPO' : 'Farmer'}: <strong>{isFpo ? (p.fpo_name || p.farmer_name) : p.farmer_name}</strong> ({p.farmer_location}) • Expected: <strong>{p.expected_price_per_kg ? formatINR(p.expected_price_per_kg) : 'Open'}/kg</strong> • Quality: {p.declared_quality}
               </p>
               {p.bid && (
                 <p className="mt-0.5 font-semibold text-emerald-700">
@@ -304,7 +334,8 @@ export const IncomingProposalsCard: React.FC<Props> = ({ onOpenBidForAuctionId }
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </Card>
   );

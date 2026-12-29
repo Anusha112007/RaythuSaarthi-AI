@@ -31,10 +31,11 @@ router = APIRouter(prefix="/api/voice", tags=["RythuBid AI Voice Broker"])
 
 
 class CreateVoiceSessionReq(BaseModel):
-    agent_role: Literal["farmer", "buyer", "deal"] = "farmer"
+    agent_role: Literal["farmer", "buyer", "deal", "fpo"] = "farmer"
     language: Literal["te", "en"] = "te"
-    mode: Literal["demo", "live"] = "demo"
+    mode: Literal["demo", "live"] = "live"
     farmer_id: str | None = None
+    fpo_id: str | None = None
     auction_id: str | None = None
     buyer_id: str | None = None
     deal_id: str | None = None
@@ -122,6 +123,7 @@ def _serialize_session_bundle(sess: VoiceSession, db: Session) -> dict[str, Any]
         "session_code": sess.session_code,
         "farmer_id": sess.farmer_id or ctx.get("farmer_id"),
         "buyer_id": sess.buyer_id or ctx.get("buyer_id"),
+        "fpo_id": getattr(sess, "fpo_id", None) or ctx.get("fpo_id"),
         "active_auction_id": auction_id,
         "agent_role": sess.agent_role,
         "language": sess.language,
@@ -205,6 +207,22 @@ def _build_contextual_greeting(sess: VoiceSession, bundle: dict[str, Any]) -> st
 
 
 def _initial_greeting(role: str, language: str, ctx: dict[str, Any], db: Session | None = None) -> str:
+    if role == "fpo":
+        fpo_name = ctx.get("fpo_name") or "FPO"
+        if db is not None and ctx.get("fpo_id"):
+            from app.api.routes_fpo import compute_collective_inventory
+            inv = compute_collective_inventory(db, ctx["fpo_id"])
+            if inv["total_available_kg"] > 0:
+                return (
+                    f"నమస్కారం! {fpo_name} AI వాయిస్ బ్రోకర్‌కు స్వాగతం. ప్రస్తుతం {inv['unique_contributing_farmers']} మంది రైతుల నుంచి మొత్తం {inv['total_available_kg']:,.0f} కిలోల పంట అందుబాటులో ఉంది. కొనుగోలుదారులను వెతకమంటారా?"
+                    if language == "te"
+                    else f"Welcome to {fpo_name} AI Voice Broker! You currently have {inv['total_available_kg']:,.0f} kg of authorised inventory from {inv['unique_contributing_farmers']} farmer(s). Would you like me to match registered buyers or check bids?"
+                )
+        return (
+            f"నమస్కారం! {fpo_name} AI వాయిస్ బ్రోకర్‌కు స్వాగతం. మీ FPO వద్ద ఉన్న సామూహిక పంట వివరాలను లేదా బయ్యర్ మ్యాచింగ్ గురించి అడగండి."
+            if language == "te"
+            else f"Welcome to {fpo_name} AI Voice Broker! Ask about your collective inventory, pool member lots, match registered buyers, or review bids."
+        )
     if role == "buyer":
         crop = ctx.get("lot_summary")
         if not crop and db is not None and ctx.get("buyer_id"):
@@ -333,6 +351,30 @@ async def get_active_buyer_session(
     }
 
 
+@router.get("/fpo/active-session")
+async def get_active_fpo_session(
+    fpo_id: str | None = Query(default=None),
+    profile: Profile | None = Depends(get_optional_profile),
+    db: Session = Depends(get_db),
+):
+    from app.api.routes_fpo import compute_collective_inventory
+    target_fpo_id = (profile.coordinator.id if (profile and profile.coordinator) else None) or fpo_id
+    if not target_fpo_id:
+        return {"found": False, "inventory": None}
+    sess = db.scalar(
+        select(VoiceSession)
+        .where(VoiceSession.agent_role == "fpo", VoiceSession.fpo_id == target_fpo_id)
+        .order_by(desc(VoiceSession.last_activity_at), desc(VoiceSession.started_at))
+        .limit(1)
+    )
+    return {
+        "found": bool(sess),
+        "session_id": sess.id if sess else None,
+        "inventory": compute_collective_inventory(db, target_fpo_id),
+        "transcript": (sess.transcript or []) if sess else [],
+    }
+
+
 @router.post("/session")
 async def create_voice_session(
     payload: CreateVoiceSessionReq,
@@ -379,6 +421,13 @@ async def create_voice_session(
         if b:
             ctx["buyer_id"] = b.id
             ctx["buyer_name"] = b.business_name
+    resolved_fpo_id = payload.fpo_id or (profile.coordinator.id if (profile and profile.coordinator) else None)
+    if payload.agent_role == "fpo" and resolved_fpo_id:
+        from app.models import FPOCoordinator
+        fpo_obj = db.get(FPOCoordinator, resolved_fpo_id)
+        if fpo_obj:
+            ctx["fpo_id"] = fpo_obj.id
+            ctx["fpo_name"] = fpo_obj.fpo_name
     if payload.deal_id:
         d = db.get(Deal, payload.deal_id)
         if d:
@@ -393,6 +442,7 @@ async def create_voice_session(
         profile_id=profile.id if profile else None,
         farmer_id=resolved_farmer_id if payload.agent_role == "farmer" else None,
         buyer_id=resolved_buyer_id if payload.agent_role == "buyer" else None,
+        fpo_id=resolved_fpo_id if payload.agent_role == "fpo" else None,
         active_auction_id=payload.auction_id,
         agent_role=payload.agent_role,
         language=payload.language,

@@ -7,7 +7,7 @@ import { apiFetch, formatINR, formatKg } from '../services/api';
 import { CallRequest } from '../types';
 
 interface Props {
-  role: 'farmer' | 'buyer' | 'admin';
+  role: 'farmer' | 'fpo' | 'buyer' | 'admin';
   title?: string;
 }
 
@@ -77,6 +77,7 @@ export const CallRequestsPanel: React.FC<Props> = ({ role, title = '3-Way Voice 
       <div className="mt-3 space-y-2.5">
         {requests.slice(0, 6).map((cr) => {
           const isIncoming = cr.initiated_by_role !== role && cr.status === 'pending';
+          const isFpo = cr.seller_type === 'FPO';
           return (
             <div
               key={cr.id}
@@ -85,11 +86,20 @@ export const CallRequestsPanel: React.FC<Props> = ({ role, title = '3-Way Voice 
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-bold text-purple-700 dark:text-purple-300">{cr.request_code}</span>
+                  {isFpo && (
+                    <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                      FPO Collective
+                    </span>
+                  )}
                   <StatusBadge status={cr.status} />
                   {cr.auction_code && <span className="font-mono text-[10px] text-slate-500">{cr.auction_code}</span>}
                 </div>
                 <p className="mt-1 font-bold text-[#12261e] dark:text-white">
-                  {role === 'farmer' ? `Buyer: ${cr.buyer_name}` : role === 'buyer' ? `Farmer: ${cr.farmer_name}` : `${cr.farmer_name} ↔ ${cr.buyer_name}`}
+                  {role === 'farmer' || role === 'fpo'
+                    ? `Buyer: ${cr.buyer_name}`
+                    : role === 'buyer'
+                    ? `${isFpo ? 'FPO' : 'Farmer'}: ${isFpo ? (cr.fpo_name || cr.farmer_name) : cr.farmer_name}`
+                    : `${isFpo ? (cr.fpo_name || cr.farmer_name) : cr.farmer_name} ↔ ${cr.buyer_name}`}
                   {cr.variety_name ? ` • ${cr.variety_name}` : ''}
                   {cr.quantity_kg ? ` (${formatKg(cr.quantity_kg)})` : ''}
                   {cr.offered_price_per_kg ? ` • ${formatINR(cr.offered_price_per_kg)}/kg` : ''}
@@ -121,7 +131,7 @@ export const CallRequestsPanel: React.FC<Props> = ({ role, title = '3-Way Voice 
                   </>
                 ) : cr.status === 'pending' ? (
                   <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-                    <Clock className="h-3.5 w-3.5" /> Waiting for {cr.initiated_by_role === 'farmer' ? 'Buyer' : 'Farmer'}
+                    <Clock className="h-3.5 w-3.5" /> Waiting for {cr.initiated_by_role === 'buyer' ? (isFpo ? 'FPO' : 'Farmer') : 'Buyer'}
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">

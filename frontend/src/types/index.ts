@@ -242,18 +242,34 @@ export interface CallRequest {
   buyer_id: string;
   buyer_name: string;
   buyer_city: string;
+  seller_type?: 'FARMER' | 'FPO';
+  fpo_id?: string | null;
+  fpo_name?: string | null;
+  contributing_farmers_count?: number;
   crop_name?: string | null;
   variety_name?: string | null;
   quantity_kg?: number | null;
   offered_price_per_kg?: number | null;
   net_amount?: number | null;
-  initiated_by_role: 'farmer' | 'buyer';
+  initiated_by_role: 'farmer' | 'fpo' | 'buyer';
   status: 'pending' | 'accepted' | 'rejected' | 'postponed' | 'cancelled';
   note: string;
   response_note: string;
   conference_id?: string | null;
   created_at?: string | null;
   responded_at?: string | null;
+}
+
+export interface ConferenceMemberAllocation {
+  member_id: string;
+  farmer_id: string;
+  farmer_name: string;
+  village: string;
+  contributed_qty_kg: number;
+  share_pct: number;
+  gross_amount: number;
+  deduction_share: number;
+  net_amount: number;
 }
 
 export interface ConferenceTerms {
@@ -303,6 +319,11 @@ export interface ConferenceRoomData {
   lot_id?: string | null;
   selected_bid_id?: string | null;
   deal_id?: string | null;
+  seller_type?: 'FARMER' | 'FPO';
+  fpo_id?: string | null;
+  fpo_name?: string | null;
+  contributing_farmers_count?: number;
+  member_allocations?: ConferenceMemberAllocation[];
   conference_mode: 'real' | 'single_laptop_demo';
   status: string;
   language: 'te' | 'en';
@@ -312,6 +333,7 @@ export interface ConferenceRoomData {
       profile_id?: string | null;
       name: string;
       location: string;
+      role_label?: string;
       joined_at?: string | null;
       confirmed_at?: string | null;
     };

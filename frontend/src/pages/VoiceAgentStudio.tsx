@@ -36,7 +36,9 @@ interface ToolCallItem {
 export const VoiceAgentStudio: React.FC = () => {
   const { auctionId, buyerId } = useParams();
   const [searchParams] = useSearchParams();
-  const isBuyerMode = Boolean((auctionId && buyerId) || searchParams.get('role') === 'buyer');
+  const roleParam = searchParams.get('role');
+  const isFpoMode = roleParam === 'fpo';
+  const isBuyerMode = Boolean((auctionId && buyerId) || roleParam === 'buyer');
   const { user, pushToast, lastWsEvent, wsConnected, wsReconnectCount, savedFarmerSessionId, setSavedFarmerSessionId } = useApp();
 
   const [language, setLanguage] = useState<'te' | 'en'>('te');
@@ -54,6 +56,7 @@ export const VoiceAgentStudio: React.FC = () => {
   const [toolLog, setToolLog] = useState<ToolCallItem[]>([]);
   const [extracted, setExtracted] = useState<Record<string, any>>({});
   const [recommendations, setRecommendations] = useState<any>(null);
+  const [fpoInventory, setFpoInventory] = useState<any[]>([]);
   const [auctionData, setAuctionData] = useState<any>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
@@ -97,9 +100,36 @@ export const VoiceAgentStudio: React.FC = () => {
 
   useEffect(() => () => cleanupMedia(), [cleanupMedia]);
 
-  // Auto-restore persisted farmer conversation, crop memory, active auction & offline bids on mount!
+  // Auto-restore persisted farmer OR FPO conversation, crop memory, active auction & offline bids on mount!
   useEffect(() => {
     if (isBuyerMode) return;
+    if (isFpoMode) {
+      const fpoId = user?.coordinator?.id;
+      if (fpoId) {
+        apiFetch(`/api/fpo/inventory?fpo_id=${encodeURIComponent(fpoId)}`)
+          .then((inv) => setFpoInventory(inv.by_crop_variety || []))
+          .catch(() => {});
+        apiFetch(`/api/voice/fpo/active-session?fpo_id=${encodeURIComponent(fpoId)}`)
+          .then((res) => {
+            if (!res.found) return;
+            setHasResumable(res);
+            setSessionId(res.session_id);
+            setSessionCode(res.session_code);
+            setLanguage(res.language === 'en' ? 'en' : 'te');
+            setTranscript(res.transcript || []);
+            setExtracted(res.extracted || {});
+            if (res.auction) setAuctionData(res.auction);
+            if (res.recommendations) setRecommendations(res.recommendations);
+            setEngines({
+              stt: res.integrations?.stt?.engine || '—',
+              llm: res.integrations?.gemini?.model || '—',
+              tts: res.integrations?.tts?.engine || '—',
+            });
+          })
+          .catch(() => {});
+      }
+      return;
+    }
     const params = new URLSearchParams();
     if (user?.farmer?.id) params.set('farmer_id', user.farmer.id);
     else if (savedFarmerSessionId) params.set('session_id', savedFarmerSessionId);
@@ -127,7 +157,7 @@ export const VoiceAgentStudio: React.FC = () => {
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isBuyerMode, user?.farmer?.id]);
+  }, [isBuyerMode, isFpoMode, user?.farmer?.id, user?.coordinator?.id]);
 
   // Refresh authoritative session/auction state on WebSocket events AND reconnects!
   useEffect(() => {
@@ -288,10 +318,11 @@ export const VoiceAgentStudio: React.FC = () => {
       const res = await apiFetch('/api/voice/session', {
         method: 'POST',
         body: JSON.stringify({
-          agent_role: isBuyerMode ? 'buyer' : 'farmer',
+          agent_role: isFpoMode ? 'fpo' : isBuyerMode ? 'buyer' : 'farmer',
           language,
           mode,
-          farmer_id: user?.farmer?.id || null,
+          farmer_id: (!isFpoMode && user?.farmer?.id) || null,
+          fpo_id: (isFpoMode && user?.coordinator?.id) || null,
           auction_id: auctionId || null,
           buyer_id: buyerId || user?.buyer?.id || null,
           speak_greeting: true,
@@ -301,7 +332,7 @@ export const VoiceAgentStudio: React.FC = () => {
       });
       setSessionId(res.session_id);
       setSessionCode(res.session_code);
-      if (!isBuyerMode) setSavedFarmerSessionId(res.session_id);
+      if (!isBuyerMode && !isFpoMode) setSavedFarmerSessionId(res.session_id);
       setHasResumable(res);
       setExtracted(res.extracted || {});
       if (res.auction) setAuctionData(res.auction);
@@ -478,7 +509,7 @@ export const VoiceAgentStudio: React.FC = () => {
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-forest/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-forest dark:bg-emerald-950 dark:text-emerald-300">
                 <Radio className={`h-3 w-3 ${sessionId ? 'animate-pulse' : ''}`} />
-                {isBuyerMode ? 'Independent Buyer Voice Session' : 'Farmer AI Voice Broker'}
+                {isFpoMode ? 'FPO AI Voice Broker (Collective Inventory)' : isBuyerMode ? 'Independent Buyer Voice Session' : 'Farmer AI Voice Broker'}
               </span>
               {sessionCode && <span className="ml-2 font-mono text-xs text-slate-500">{sessionCode}</span>}
             </div>
@@ -618,6 +649,39 @@ export const VoiceAgentStudio: React.FC = () => {
 
         {/* RIGHT: Live Memory, Tool Execution Log, Matched Buyers & Transcript */}
         <aside className="flex flex-col gap-4 lg:col-span-5">
+          {/* FPO Collective Inventory Card (live DB-derived) */}
+          {isFpoMode && (
+            <div className="rounded-3xl border border-emerald-200 bg-white p-5 dark:border-emerald-900/60 dark:bg-[#111d18]">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-forest dark:text-emerald-400">
+                  Collective FPO Inventory
+                </h2>
+                <Link to="/coordinator" className="text-[11px] font-bold text-forest hover:underline">
+                  Manage FPO →
+                </Link>
+              </div>
+              {fpoInventory.length === 0 ? (
+                <p className="mt-2 text-xs text-slate-500">
+                  No authorised farmer contributions yet. Ask your member farmers to contribute crops under your FPO.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-2 text-xs">
+                  {fpoInventory.map((g: any, i: number) => (
+                    <div key={i} className="rounded-xl border border-sage-light/70 bg-canvas p-3 dark:border-emerald-900 dark:bg-[#0b1411]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold">{g.crop_name} — {g.variety_name || 'Standard'}</span>
+                        <span className="font-extrabold text-forest tabular-nums">{formatKg(g.total_authorised_kg || 0)}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Available: <strong>{formatKg(g.available_kg || 0)}</strong> • Reserved: <strong>{formatKg(g.reserved_kg || 0)}</strong> • Sold: <strong>{formatKg(g.sold_kg || 0)}</strong> • {g.contributing_farmers_count || 0} farmer(s)
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Extracted Crop Details & Deal Link */}
           <div className="rounded-3xl border border-[#dfd9c8] bg-white p-5 dark:border-emerald-900/60 dark:bg-[#111d18]">
             <div className="flex items-center justify-between">
