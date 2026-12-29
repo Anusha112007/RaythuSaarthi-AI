@@ -1,39 +1,92 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ClipboardList, LayoutDashboard, Sprout, UserPlus, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  Camera,
+  CheckCircle2,
+  ClipboardCheck,
+  ClipboardList,
+  Layers,
+  LayoutDashboard,
+  Plus,
+  Send,
+  Sparkles,
+  Sprout,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
-import { Button, Card, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
+import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { useApp } from '../contexts/AppContext';
-import { apiFetch, formatKg } from '../services/api';
+import { apiFetch, formatINR, formatKg, getToken } from '../services/api';
 import { CropLot, Deal } from '../types';
 
 export const CoordinatorDashboard: React.FC = () => {
-  const { user, pushToast } = useApp();
+  const { user, pushToast, lastWsEvent, wsReconnectCount } = useApp();
   const [tab, setTab] = useState('overview');
   const [farmers, setFarmers] = useState<any[]>([]);
   const [lots, setLots] = useState<CropLot[]>([]);
+  const [pools, setPools] = useState<any[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Assisted field farmer registration (for farmers without smartphones)
   const [newFarmer, setNewFarmer] = useState({
     full_name: '',
     phone: '',
     village: 'Tenali',
-    district: 'Guntur',
+    district: user?.coordinator?.district || 'Guntur',
     land_area_acres: '3.5',
     preferred_language: 'te',
     consent_granted: true,
     consent_note: 'Verbal consent recorded in field visit',
   });
 
+  // Create crop lot for an assigned farmer
+  const [createLotOpen, setCreateLotOpen] = useState(false);
+  const [lotForm, setLotForm] = useState({
+    farmer_id: '',
+    crop_slug: 'chilli',
+    variety_name: 'Teja (S17)',
+    input_quantity: '100',
+    input_unit: 'kg' as 'kg' | 'quintal' | 'tonne',
+    village: '',
+    district: user?.coordinator?.district || 'Guntur',
+    pickup_location: '',
+    declared_quality: 'Grade A',
+    dryness_status: 'Sun-dried',
+    expected_price_per_kg: '165',
+  });
+
+  // Collective selling pool creation
+  const [poolTitle, setPoolTitle] = useState('');
+  const [poolExpectedPrice, setPoolExpectedPrice] = useState('');
+  const [selectedPoolLotIds, setSelectedPoolLotIds] = useState<string[]>([]);
+
+  // Buyer matching & send proposal modal
+  const [matchLotId, setMatchLotId] = useState<string | null>(null);
+  const [matchData, setMatchData] = useState<any>(null);
+  const [sendingProposal, setSendingProposal] = useState(false);
+
+  // Physical quality inspection modal
+  const [inspectDeal, setInspectDeal] = useState<Deal | null>(null);
+  const [insForm, setInsForm] = useState({
+    result: 'accepted',
+    measured_moisture_pct: '10.5',
+    dryness_rating: 'Good',
+    notes: '',
+  });
+
   const loadAll = useCallback(async () => {
     try {
-      const [f, l, d] = await Promise.all([
+      const [f, l, p, d] = await Promise.all([
         apiFetch('/api/farmers'),
         apiFetch('/api/lots'),
+        apiFetch('/api/fpo/pools').catch(() => ({ pools: [] })),
         apiFetch('/api/deals'),
       ]);
       setFarmers(f);
       setLots(l);
+      setPools(p.pools || []);
       setDeals(d);
     } catch (e: any) {
       pushToast(e.message || 'Failed loading coordinator data', 'error');
@@ -44,7 +97,7 @@ export const CoordinatorDashboard: React.FC = () => {
 
   useEffect(() => {
     loadAll();
-  }, [loadAll]);
+  }, [loadAll, lastWsEvent?.ts, wsReconnectCount]);
 
   const registerFarmer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +106,7 @@ export const CoordinatorDashboard: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({ ...newFarmer, land_area_acres: Number(newFarmer.land_area_acres || 1) }),
       });
-      pushToast('Farmer registered with recorded consent!', 'success');
+      pushToast('Field farmer registered with recorded consent!', 'success');
       setNewFarmer({ ...newFarmer, full_name: '', phone: '' });
       await loadAll();
       setTab('farmers');
@@ -62,18 +115,153 @@ export const CoordinatorDashboard: React.FC = () => {
     }
   };
 
+  const handleCreateLot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lotForm.farmer_id) {
+      pushToast('Select an assigned farmer first.', 'error');
+      return;
+    }
+    try {
+      const created = await apiFetch<CropLot>('/api/lots', {
+        method: 'POST',
+        body: JSON.stringify({
+          farmer_id: lotForm.farmer_id,
+          crop_slug: lotForm.crop_slug,
+          variety_name: lotForm.variety_name,
+          input_quantity: Number(lotForm.input_quantity),
+          input_unit: lotForm.input_unit,
+          village: lotForm.village || 'Village',
+          district: lotForm.district || 'Guntur',
+          pickup_location: lotForm.pickup_location || `${lotForm.village}, ${lotForm.district}`,
+          declared_quality: lotForm.declared_quality,
+          dryness_status: lotForm.dryness_status,
+          expected_price_per_kg: lotForm.expected_price_per_kg ? Number(lotForm.expected_price_per_kg) : null,
+        }),
+      });
+      await apiFetch(`/api/lots/${created.id}/confirm`, { method: 'POST' });
+      pushToast(`Crop lot created & confirmed (${formatKg(created.quantity_kg)} ${created.variety_name})!`, 'success');
+      setCreateLotOpen(false);
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || 'Could not create crop lot', 'error');
+    }
+  };
+
+  const handlePhotoUpload = async (lotId: string, file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const token = getToken();
+    try {
+      const resp = await fetch(`/api/lots/${lotId}/images?caption=${encodeURIComponent('FPO field photo evidence')}`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || 'Upload failed');
+      pushToast('Crop photo uploaded as quality evidence!', 'success');
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || 'Photo upload failed', 'error');
+    }
+  };
+
+  const togglePoolLot = (lotId: string) => {
+    setSelectedPoolLotIds((prev) =>
+      prev.includes(lotId) ? prev.filter((id) => id !== lotId) : [...prev, lotId]
+    );
+  };
+
+  const handleCreatePool = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedPoolLotIds.length < 2) {
+      pushToast('Select at least 2 same-crop lots to create a collective pool.', 'error');
+      return;
+    }
+    try {
+      const pool = await apiFetch('/api/fpo/pools', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: poolTitle.trim() || `${user?.coordinator?.fpo_name || 'FPO'} Bulk Lot`,
+          lot_ids: selectedPoolLotIds,
+          expected_price_per_kg: poolExpectedPrice ? Number(poolExpectedPrice) : undefined,
+        }),
+      });
+      pushToast(`Collective Pool ${pool.pool_code} created (${formatKg(pool.total_quantity_kg)})!`, 'success');
+      setPoolTitle('');
+      setPoolExpectedPrice('');
+      setSelectedPoolLotIds([]);
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || 'Could not create collective pool', 'error');
+    }
+  };
+
+  const openMatchModal = async (lotId: string) => {
+    setMatchLotId(lotId);
+    setMatchData(null);
+    try {
+      const res = await apiFetch(`/api/lots/${lotId}/recommendations`);
+      setMatchData(res);
+    } catch (err: any) {
+      pushToast(err.message || 'Could not fetch matching buyers', 'error');
+      setMatchLotId(null);
+    }
+  };
+
+  const sendProposal = async (lotId: string, buyerIds: string[]) => {
+    setSendingProposal(true);
+    try {
+      const res = await apiFetch('/api/proposals', {
+        method: 'POST',
+        body: JSON.stringify({ lot_id: lotId, buyer_ids: buyerIds, message: `Proposal submitted by ${user?.coordinator?.fpo_name || 'FPO Coordinator'}` }),
+      });
+      pushToast(`Proposal sent to ${res.sent_count} registered buyer(s) — Auction ${res.auction_code}!`, 'success');
+      setMatchLotId(null);
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || 'Failed sending proposal', 'error');
+    } finally {
+      setSendingProposal(false);
+    }
+  };
+
+  const submitInspection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inspectDeal) return;
+    try {
+      await apiFetch(`/api/deals/${inspectDeal.id}/inspection`, {
+        method: 'POST',
+        body: JSON.stringify({
+          result: insForm.result,
+          measured_moisture_pct: Number(insForm.measured_moisture_pct),
+          dryness_rating: insForm.dryness_rating,
+          notes: insForm.notes || 'Recorded by FPO Field Coordinator',
+        }),
+      });
+      pushToast('Physical quality inspection recorded!', 'success');
+      setInspectDeal(null);
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || 'Inspection update failed', 'error');
+    }
+  };
+
+  const poolableLots = lots.filter((l) => !['sold', 'reserved', 'pooled'].includes(l.status));
+
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: 'register', label: 'Register Farmer', icon: <UserPlus className="h-4 w-4" /> },
     { id: 'farmers', label: 'Assigned Farmers', icon: <Users className="h-4 w-4" />, badge: farmers.length },
+    { id: 'register', label: 'Add Field Farmer', icon: <UserPlus className="h-4 w-4" /> },
     { id: 'lots', label: 'Assisted Listings', icon: <Sprout className="h-4 w-4" />, badge: lots.length },
+    { id: 'pools', label: 'Collective Selling', icon: <Layers className="h-4 w-4" />, badge: pools.length },
     { id: 'deals', label: 'Transactions', icon: <ClipboardList className="h-4 w-4" />, badge: deals.length },
   ];
 
   return (
     <DashboardLayout
       title={user?.coordinator?.fpo_name || 'FPO Coordinator Portal'}
-      subtitle="Assisted farmer onboarding with consent & field verification"
+      subtitle="Connect farmers, aggregate bulk lots, upload field photos & track deals"
       navItems={navItems}
       activeTab={tab}
       onSelectTab={setTab}
@@ -84,23 +272,90 @@ export const CoordinatorDashboard: React.FC = () => {
         <>
           {tab === 'overview' && (
             <div className="space-y-6">
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard label="Assigned Farmers" value={farmers.length} icon={<Users className="h-5 w-5" />} />
                 <StatCard label="Assisted Lots" value={lots.length} icon={<Sprout className="h-5 w-5" />} accent="amber" />
+                <StatCard label="Collective Pools" value={pools.length} icon={<Layers className="h-5 w-5" />} />
                 <StatCard label="Tracked Deals" value={deals.length} icon={<ClipboardList className="h-5 w-5" />} />
               </div>
-              <Card>
-                <h2 className="text-base font-bold">Field Support Scope</h2>
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-                  Register farmers with explicit consent, collect crop information accurately, upload supporting photos, and assist with physical quality verification. Collective selling aggregation is reserved as a modular future extension.
-                </p>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <Card>
+                  <h2 className="text-base font-extrabold">FPO Officer Workflow</h2>
+                  <ol className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                    <li><strong>1. Connected Farmers:</strong> Self-registered <em>Under FPO</em> farmers appear automatically in <strong>Assigned Farmers</strong>. Add village farmers without smartphones in <strong>Add Field Farmer</strong>.</li>
+                    <li><strong>2. Create &amp; Verify Lots:</strong> List crop details &amp; upload field photos in <strong>Assisted Listings</strong>.</li>
+                    <li><strong>3. Collective Bulk Selling:</strong> Combine 2+ same-crop lots into one bulk lot in <strong>Collective Selling</strong> — each farmer&apos;s exact share % and payout split are calculated automatically.</li>
+                    <li><strong>4. Match Buyers &amp; Track Deals:</strong> Send proposals to registered buyers and record physical inspections under <strong>Transactions</strong>.</li>
+                  </ol>
+                </Card>
+
+                <Card className="flex flex-col justify-between bg-forest text-white dark:bg-forest">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-emerald-200">Quick Actions</p>
+                    <h2 className="mt-2 text-xl font-extrabold">Coordinate Your Farmers</h2>
+                    <p className="mt-1 text-sm text-emerald-100">Create crop lots, pool harvests for better bulk prices, and connect with registered buyers.</p>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="amber" size="sm" onClick={() => { setTab('lots'); setCreateLotOpen(true); }} disabled={farmers.length === 0}>
+                      <Plus className="h-4 w-4" /> Create Crop Lot
+                    </Button>
+                    <Button variant="outline" size="sm" className="border-white/40 text-white hover:bg-white/10" onClick={() => setTab('pools')}>
+                      <Layers className="h-4 w-4" /> Pool Bulk Lots
+                    </Button>
+                  </div>
+                </Card>
+              </div>
+            </div>
+          )}
+
+          {tab === 'farmers' && (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">
+                Farmers who registered with <strong>Under FPO</strong> at signup appear here automatically — no need to register them twice.
+              </p>
+              <Card className="overflow-x-auto p-0">
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead className="border-b border-sage-light bg-canvas text-xs uppercase text-slate-500 dark:border-emerald-900 dark:bg-[#0e1714]">
+                    <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Location</th><th className="px-4 py-3">Consent</th><th className="px-4 py-3">Action</th></tr>
+                  </thead>
+                  <tbody>
+                    {farmers.length === 0 ? (
+                      <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">No farmers linked to this FPO yet.</td></tr>
+                    ) : (
+                      farmers.map((f) => (
+                        <tr key={f.id} className="border-b border-sage-light/40 last:border-0 dark:border-emerald-900/40">
+                          <td className="px-4 py-3 font-bold">{f.full_name}</td>
+                          <td className="px-4 py-3">{f.phone}</td>
+                          <td className="px-4 py-3">{f.village}, {f.district}</td>
+                          <td className="px-4 py-3"><StatusBadge status={f.consent_status ? 'CONFIRMED' : 'PENDING'} /></td>
+                          <td className="px-4 py-3">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setLotForm({ ...lotForm, farmer_id: f.id, village: f.village, district: f.district, pickup_location: `${f.village}, ${f.district}` });
+                                setCreateLotOpen(true);
+                              }}
+                            >
+                              + List Crop
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </Card>
             </div>
           )}
 
           {tab === 'register' && (
             <Card className="max-w-xl">
-              <h2 className="text-lg font-extrabold">Register Farmer (With Consent)</h2>
+              <h2 className="text-lg font-extrabold">Add Field Farmer (No Smartphone / With Consent)</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Use this only for village farmers without app access. Farmers who already registered under your FPO at <code>/register</code> appear automatically in <strong>Assigned Farmers</strong>.
+              </p>
               <form onSubmit={registerFarmer} className="mt-4 space-y-3 text-sm">
                 <input required placeholder="Farmer Full Name" value={newFarmer.full_name} onChange={(e) => setNewFarmer({ ...newFarmer, full_name: e.target.value })} className="w-full rounded-xl border border-sage-light px-3 py-2 dark:border-emerald-800 dark:bg-[#0e1714]" />
                 <input required placeholder="Phone Number" value={newFarmer.phone} onChange={(e) => setNewFarmer({ ...newFarmer, phone: e.target.value })} className="w-full rounded-xl border border-sage-light px-3 py-2 dark:border-emerald-800 dark:bg-[#0e1714]" />
@@ -110,62 +365,300 @@ export const CoordinatorDashboard: React.FC = () => {
                 </div>
                 <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
                   <input type="checkbox" required checked={newFarmer.consent_granted} onChange={(e) => setNewFarmer({ ...newFarmer, consent_granted: e.target.checked })} className="mt-0.5 accent-forest" />
-                  <span>Confirmed that the farmer gave informed consent for RythuSaarathi registration and Telugu voice calls.</span>
+                  <span>Confirmed that the farmer gave informed consent for RythuBid AI registration and Telugu voice calls.</span>
                 </label>
-                <Button type="submit" className="w-full">Register Farmer</Button>
+                <Button type="submit" className="w-full">Register Field Farmer</Button>
               </form>
             </Card>
           )}
 
-          {tab === 'farmers' && (
-            <Card className="overflow-x-auto p-0">
-              <table className="w-full min-w-[560px] text-left text-sm">
-                <thead className="border-b border-sage-light bg-canvas text-xs uppercase text-slate-500 dark:border-emerald-900 dark:bg-[#0e1714]">
-                  <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Location</th><th className="px-4 py-3">Consent</th></tr>
-                </thead>
-                <tbody>
-                  {farmers.map((f) => (
-                    <tr key={f.id} className="border-b border-sage-light/40 last:border-0 dark:border-emerald-900/40">
-                      <td className="px-4 py-3 font-bold">{f.full_name}</td>
-                      <td className="px-4 py-3">{f.phone}</td>
-                      <td className="px-4 py-3">{f.village}, {f.district}</td>
-                      <td className="px-4 py-3"><StatusBadge status={f.consent_status ? 'CONFIRMED' : 'PENDING'} /></td>
-                    </tr>
+          {tab === 'lots' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold">Assisted Crop Listings</h2>
+                <Button
+                  size="sm"
+                  disabled={farmers.length === 0}
+                  onClick={() => {
+                    const first = farmers[0];
+                    if (first) setLotForm({ ...lotForm, farmer_id: first.id, village: first.village, district: first.district, pickup_location: `${first.village}, ${first.district}` });
+                    setCreateLotOpen(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" /> Create Crop Lot for Farmer
+                </Button>
+              </div>
+              {lots.length === 0 ? (
+                <EmptyState icon={<Sprout className="h-6 w-6" />} title="No assisted crop lots yet" description="Create a crop listing for any assigned farmer (or wait for them to list via Voice Studio)." />
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {lots.map((l) => (
+                    <Card key={l.id} className="space-y-3">
+                      <div className="flex justify-between gap-2">
+                        <div>
+                          <h3 className="font-bold">{l.crop_name_en} — {l.variety_name}</h3>
+                          <p className="text-xs text-slate-500">{l.farmer_name} • {l.village}, {l.district}</p>
+                        </div>
+                        <StatusBadge status={l.status} />
+                      </div>
+                      <p className="text-xs">
+                        Qty: <strong>{formatKg(l.quantity_kg)}</strong> • Expected: <strong>{l.expected_price_per_kg ? `${formatINR(l.expected_price_per_kg)}/kg` : 'Open'}</strong> • Quality: {l.declared_quality}
+                      </p>
+                      {l.images?.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {l.images.map((img) => (
+                            <img key={img.id} src={img.file_url} alt={img.caption || 'Crop evidence'} className="h-14 w-14 rounded-lg border object-cover" />
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-sage-light px-2.5 py-1.5 text-xs font-bold text-forest hover:bg-forest-soft dark:border-emerald-800 dark:text-emerald-300">
+                          <Camera className="h-3.5 w-3.5" /> Upload Photo
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handlePhotoUpload(l.id, file);
+                            }}
+                          />
+                        </label>
+                        {!['sold', 'reserved', 'pooled'].includes(l.status) && (
+                          <Button size="sm" onClick={() => openMatchModal(l.id)}>
+                            <Sparkles className="h-3.5 w-3.5" /> Match Buyers
+                          </Button>
+                        )}
+                      </div>
+                    </Card>
                   ))}
-                </tbody>
-              </table>
-            </Card>
+                </div>
+              )}
+            </div>
           )}
 
-          {tab === 'lots' && (
-            <div className="grid gap-4 md:grid-cols-2">
-              {lots.map((l) => (
-                <Card key={l.id}>
-                  <div className="flex justify-between gap-2">
-                    <div><h3 className="font-bold">{l.crop_name_en} — {l.variety_name}</h3><p className="text-xs text-slate-500">{l.farmer_name} • {l.village}</p></div>
-                    <StatusBadge status={l.status} />
-                  </div>
-                  <p className="mt-2 text-xs">Qty: <strong>{formatKg(l.quantity_kg)}</strong> • Quality: {l.declared_quality}</p>
-                </Card>
-              ))}
+          {tab === 'pools' && (
+            <div className="space-y-5">
+              <Card>
+                <h2 className="text-base font-extrabold">Create Collective Bulk Lot (Combine Multiple Farmers)</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Select 2 or more same-crop lots from your assigned farmers. The backend combines them into one bulk lot with exact <code>Decimal</code> share percentages for each farmer.
+                </p>
+                {poolableLots.length < 2 ? (
+                  <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                    You need at least <strong>2 available same-crop lots</strong> from your assigned farmers to form a collective pool. Use <strong>Assisted Listings → Create Crop Lot</strong> to add lots.
+                  </p>
+                ) : (
+                  <form onSubmit={handleCreatePool} className="mt-4 space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <input
+                        placeholder="Pool Title (e.g., Guntur Teja Collective Lot #1)"
+                        value={poolTitle}
+                        onChange={(e) => setPoolTitle(e.target.value)}
+                        className="rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]"
+                      />
+                      <input
+                        type="number"
+                        step="0.5"
+                        placeholder="Target Price ₹/kg (optional)"
+                        value={poolExpectedPrice}
+                        onChange={(e) => setPoolExpectedPrice(e.target.value)}
+                        className="rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]"
+                      />
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {poolableLots.map((l) => {
+                        const checked = selectedPoolLotIds.includes(l.id);
+                        return (
+                          <label
+                            key={l.id}
+                            className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 text-xs ${
+                              checked ? 'border-forest bg-emerald-50 dark:border-emerald-600 dark:bg-emerald-950/40' : 'border-sage-light dark:border-emerald-900'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <input type="checkbox" checked={checked} onChange={() => togglePoolLot(l.id)} className="accent-forest" />
+                              <div>
+                                <p className="font-bold">{l.crop_name_en} — {l.variety_name}</p>
+                                <p className="text-[11px] text-slate-500">{l.farmer_name} • {l.village}</p>
+                              </div>
+                            </div>
+                            <span className="font-extrabold tabular-nums">{formatKg(l.quantity_kg)}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <Button type="submit" disabled={selectedPoolLotIds.length < 2}>
+                      <Layers className="h-4 w-4" /> Create Collective Pool ({selectedPoolLotIds.length} lots selected)
+                    </Button>
+                  </form>
+                )}
+              </Card>
+
+              <div className="space-y-3">
+                {pools.map((pool) => (
+                  <Card key={pool.id} className="space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-xs font-bold text-forest">{pool.pool_code}</span>
+                        <h3 className="text-base font-extrabold">{pool.title}</h3>
+                        <p className="text-xs text-slate-500">
+                          {pool.crop_name} — {pool.variety_name} • Total: <strong>{formatKg(pool.total_quantity_kg)}</strong>
+                          {pool.expected_price_per_kg ? ` • Target: ${formatINR(pool.expected_price_per_kg)}/kg` : ''}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge status={pool.status} />
+                        <Button size="sm" onClick={() => openMatchModal(pool.bulk_lot_id)}>
+                          <Sparkles className="h-3.5 w-3.5" /> Match Buyers for Pool
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[460px] text-left text-xs">
+                        <thead className="border-b border-sage-light text-slate-500">
+                          <tr><th className="py-1.5">Farmer</th><th className="py-1.5">Village</th><th className="py-1.5">Qty</th><th className="py-1.5">Share %</th><th className="py-1.5">Est. Payout</th></tr>
+                        </thead>
+                        <tbody>
+                          {(pool.members || []).map((m: any) => (
+                            <tr key={m.id} className="border-b border-sage-light/40 last:border-0">
+                              <td className="py-1.5 font-bold">{m.farmer_name}</td>
+                              <td className="py-1.5">{m.village}</td>
+                              <td className="py-1.5 tabular-nums">{formatKg(m.contributed_qty_kg)}</td>
+                              <td className="py-1.5 font-bold text-forest tabular-nums">{m.share_pct}%</td>
+                              <td className="py-1.5 font-bold tabular-nums">{m.estimated_payout != null ? formatINR(m.estimated_payout) : '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </Card>
+                ))}
+              </div>
             </div>
           )}
 
           {tab === 'deals' && (
             <div className="space-y-3">
-              {deals.map((d) => (
-                <Card key={d.id} className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-bold text-forest">{d.deal_token_code}</span>
-                    <p className="text-xs text-slate-500">{d.farmer_name} → {d.buyer_name} • {formatKg(d.agreed_quantity_kg)}</p>
-                  </div>
-                  <StatusBadge status={d.status} />
-                </Card>
-              ))}
+              {deals.length === 0 ? (
+                <EmptyState icon={<ClipboardList className="h-6 w-6" />} title="No deals tracked yet" description="Deals involving your assigned farmers or collective pools will appear here." />
+              ) : (
+                deals.map((d) => (
+                  <Card key={d.id} className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-forest">{d.deal_token_code}</span>
+                        <StatusBadge status={d.status} />
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {d.farmer_name} → {d.buyer_name} • {formatKg(d.agreed_quantity_kg)} • Net: <strong>{formatINR(d.net_amount)}</strong>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {['CONDITIONALLY_CONFIRMED', 'INSPECTION_PENDING'].includes(d.status) && (
+                        <Button size="sm" onClick={() => setInspectDeal(d)}>
+                          <ClipboardCheck className="h-3.5 w-3.5" /> Record Inspection
+                        </Button>
+                      )}
+                      <Link to={`/conference/${d.id}`}>
+                        <Button size="sm" variant="outline">3-Way Conference</Button>
+                      </Link>
+                    </div>
+                  </Card>
+                ))
+              )}
             </div>
           )}
         </>
       )}
+
+      {/* Create Crop Lot Modal */}
+      <Modal open={createLotOpen} onClose={() => setCreateLotOpen(false)} title="Create Crop Lot for Assigned Farmer">
+        <form onSubmit={handleCreateLot} className="space-y-3 text-xs">
+          <label className="block">
+            <span className="font-bold text-slate-600">Select Farmer</span>
+            <select required value={lotForm.farmer_id} onChange={(e) => setLotForm({ ...lotForm, farmer_id: e.target.value })} className="mt-1 w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]">
+              <option value="">— Select Farmer —</option>
+              {farmers.map((f) => <option key={f.id} value={f.id}>{f.full_name} ({f.village})</option>)}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label>
+              <span className="font-bold text-slate-600">Crop</span>
+              <input required value={lotForm.crop_slug} onChange={(e) => setLotForm({ ...lotForm, crop_slug: e.target.value })} placeholder="chilli / mango / paddy" className="mt-1 w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]" />
+            </label>
+            <label>
+              <span className="font-bold text-slate-600">Variety</span>
+              <input required value={lotForm.variety_name} onChange={(e) => setLotForm({ ...lotForm, variety_name: e.target.value })} placeholder="Teja (S17)" className="mt-1 w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]" />
+            </label>
+            <label>
+              <span className="font-bold text-slate-600">Quantity</span>
+              <input required type="number" step="0.1" min="0.1" value={lotForm.input_quantity} onChange={(e) => setLotForm({ ...lotForm, input_quantity: e.target.value })} className="mt-1 w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]" />
+            </label>
+            <label>
+              <span className="font-bold text-slate-600">Unit</span>
+              <select value={lotForm.input_unit} onChange={(e) => setLotForm({ ...lotForm, input_unit: e.target.value as any })} className="mt-1 w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]">
+                <option value="kg">kg</option>
+                <option value="quintal">Quintal (100 kg)</option>
+                <option value="tonne">Tonne (1000 kg)</option>
+              </select>
+            </label>
+            <label>
+              <span className="font-bold text-slate-600">Village</span>
+              <input required value={lotForm.village} onChange={(e) => setLotForm({ ...lotForm, village: e.target.value })} className="mt-1 w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]" />
+            </label>
+            <label>
+              <span className="font-bold text-slate-600">Expected ₹/kg</span>
+              <input type="number" step="0.5" value={lotForm.expected_price_per_kg} onChange={(e) => setLotForm({ ...lotForm, expected_price_per_kg: e.target.value })} className="mt-1 w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]" />
+            </label>
+          </div>
+          <Button type="submit" className="w-full">Create &amp; Confirm Crop Lot</Button>
+        </form>
+      </Modal>
+
+      {/* Match Registered Buyers Modal */}
+      <Modal open={Boolean(matchLotId)} onClose={() => setMatchLotId(null)} title="Matching Registered Buyers" maxWidth="max-w-2xl">
+        {!matchData ? (
+          <p className="py-4 text-center text-sm text-slate-500">Searching real registered buyers...</p>
+        ) : matchData.recommended_buyers?.length === 0 ? (
+          <p className="py-4 text-sm text-amber-800">
+            No matching registered buyers found ({matchData.diagnostics?.total_registered_buyers || 0} registered buyers checked, reason: <strong>{matchData.diagnostics?.no_match_reason || 'crop_mismatch'}</strong>).
+          </p>
+        ) : (
+          <div className="space-y-3 text-xs">
+            {matchData.recommended_buyers.map((b: any) => (
+              <div key={b.buyer_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sage-light p-3">
+                <div>
+                  <p className="text-sm font-bold">{b.business_name}</p>
+                  <p className="text-slate-500">{b.city}, {b.district} • Capacity {formatKg(b.purchase_capacity_kg)} {b.max_price_per_kg ? `• ≤ ₹${b.max_price_per_kg}/kg` : ''}</p>
+                  <p className="mt-0.5 text-emerald-700"><CheckCircle2 className="mr-1 inline h-3 w-3" /> {Math.round(b.match_score)}% match</p>
+                </div>
+                {b.proposal_status ? (
+                  <StatusBadge status={b.proposal_status} />
+                ) : (
+                  <Button size="sm" disabled={sendingProposal} onClick={() => sendProposal(matchData.lot_id, [b.buyer_id])}>
+                    <Send className="h-3.5 w-3.5" /> Send Proposal
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      {/* Quality Inspection Modal */}
+      <Modal open={Boolean(inspectDeal)} onClose={() => setInspectDeal(null)} title={`Record Field Inspection — ${inspectDeal?.deal_token_code || ''}`}>
+        <form onSubmit={submitInspection} className="space-y-3 text-xs">
+          <select value={insForm.result} onChange={(e) => setInsForm({ ...insForm, result: e.target.value })} className="w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]">
+            <option value="accepted">Produce Accepted</option>
+            <option value="renegotiate">Renegotiation Required</option>
+            <option value="rejected">Rejected / Disputed</option>
+          </select>
+          <input type="number" step="0.1" placeholder="Measured Moisture %" value={insForm.measured_moisture_pct} onChange={(e) => setInsForm({ ...insForm, measured_moisture_pct: e.target.value })} className="w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]" />
+          <textarea rows={2} placeholder="Inspection notes..." value={insForm.notes} onChange={(e) => setInsForm({ ...insForm, notes: e.target.value })} className="w-full rounded-lg border border-sage-light px-3 py-2 text-sm dark:bg-[#0e1714]" />
+          <Button type="submit" className="w-full">Save Physical Inspection</Button>
+        </form>
+      </Modal>
     </DashboardLayout>
   );
 };

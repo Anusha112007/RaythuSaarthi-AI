@@ -688,3 +688,46 @@ class Proposal(Base):
     auction: Mapped[Auction | None] = relationship("Auction", lazy="joined")
     farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
     buyer: Mapped[Buyer] = relationship("Buyer", lazy="joined")
+
+
+class CollectivePool(Base):
+    """FPO collective selling pool aggregating multiple farmers' matching lots into one bulk lot."""
+
+    __tablename__ = "collective_pools"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    pool_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    coordinator_id: Mapped[str] = mapped_column(ForeignKey("fpo_coordinators.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    crop_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    variety_name: Mapped[str] = mapped_column(String(100), default="")
+    total_quantity_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    bulk_lot_id: Mapped[str] = mapped_column(ForeignKey("crop_lots.id", ondelete="CASCADE"), unique=True, nullable=False)
+    expected_price_per_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="active", index=True)  # active|in_auction|deal_confirmed|completed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    coordinator: Mapped[FPOCoordinator] = relationship("FPOCoordinator", lazy="joined")
+    bulk_lot: Mapped[CropLot] = relationship("CropLot", lazy="joined")
+    members: Mapped[list["CollectivePoolMember"]] = relationship(
+        "CollectivePoolMember",
+        back_populates="pool",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+
+class CollectivePoolMember(Base):
+    __tablename__ = "collective_pool_members"
+    __table_args__ = (UniqueConstraint("pool_id", "source_lot_id", name="uq_pool_source_lot"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    pool_id: Mapped[str] = mapped_column(ForeignKey("collective_pools.id", ondelete="CASCADE"), nullable=False, index=True)
+    farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_lot_id: Mapped[str] = mapped_column(ForeignKey("crop_lots.id", ondelete="CASCADE"), nullable=False)
+    contributed_qty_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    share_pct: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+
+    pool: Mapped[CollectivePool] = relationship("CollectivePool", back_populates="members")
+    farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
+    source_lot: Mapped[CropLot] = relationship("CropLot", lazy="joined")
