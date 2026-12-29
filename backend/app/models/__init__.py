@@ -563,3 +563,88 @@ class AuditLog(Base):
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+
+
+class CallRequest(Base):
+    __tablename__ = "call_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    request_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    auction_id: Mapped[str | None] = mapped_column(ForeignKey("auctions.id", ondelete="SET NULL"), nullable=True, index=True)
+    lot_id: Mapped[str | None] = mapped_column(ForeignKey("crop_lots.id", ondelete="SET NULL"), nullable=True)
+    bid_id: Mapped[str | None] = mapped_column(ForeignKey("bids.id", ondelete="SET NULL"), nullable=True)
+    farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
+    initiated_by_role: Mapped[str] = mapped_column(String(20), nullable=False)  # farmer | buyer
+    initiated_by_profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="pending", index=True)  # pending|accepted|rejected|postponed|cancelled
+    note: Mapped[str] = mapped_column(Text, default="")
+    response_note: Mapped[str] = mapped_column(Text, default="")
+    conference_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
+    buyer: Mapped[Buyer] = relationship("Buyer", lazy="joined")
+    auction: Mapped[Auction | None] = relationship("Auction", lazy="joined")
+    lot: Mapped[CropLot | None] = relationship("CropLot", lazy="joined")
+    bid: Mapped[Bid | None] = relationship("Bid", lazy="joined")
+
+
+class ConferenceRoom(Base):
+    __tablename__ = "conference_rooms"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    conference_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    livekit_room: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    call_request_id: Mapped[str | None] = mapped_column(ForeignKey("call_requests.id", ondelete="SET NULL"), unique=True, nullable=True)
+    auction_id: Mapped[str | None] = mapped_column(ForeignKey("auctions.id", ondelete="SET NULL"), nullable=True, index=True)
+    lot_id: Mapped[str | None] = mapped_column(ForeignKey("crop_lots.id", ondelete="SET NULL"), nullable=True)
+    selected_bid_id: Mapped[str | None] = mapped_column(ForeignKey("bids.id", ondelete="SET NULL"), nullable=True)
+    deal_id: Mapped[str | None] = mapped_column(ForeignKey("deals.id", ondelete="SET NULL"), nullable=True, index=True)
+    farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
+    conference_mode: Mapped[str] = mapped_column(String(24), default="single_laptop_demo")  # real | single_laptop_demo
+    status: Mapped[str] = mapped_column(String(30), default="active", index=True)  # pending|active|awaiting_confirmation|confirmed|ended|cancelled
+    proposed_terms: Mapped[dict] = mapped_column(JSON, default=dict)
+    agreed_terms: Mapped[dict] = mapped_column(JSON, default=dict)
+    farmer_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    buyer_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    farmer_joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    buyer_joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ai_joined: Mapped[bool] = mapped_column(Boolean, default=True)
+    language: Mapped[str] = mapped_column(String(10), default="te")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
+    buyer: Mapped[Buyer] = relationship("Buyer", lazy="joined")
+    auction: Mapped[Auction | None] = relationship("Auction", lazy="joined")
+    lot: Mapped[CropLot | None] = relationship("CropLot", lazy="joined")
+    selected_bid: Mapped[Bid | None] = relationship("Bid", lazy="joined")
+    deal: Mapped[Deal | None] = relationship("Deal", lazy="joined")
+    messages: Mapped[list["ConferenceMessage"]] = relationship(
+        "ConferenceMessage",
+        back_populates="conference",
+        cascade="all, delete-orphan",
+        order_by="ConferenceMessage.created_at.asc()",
+        lazy="selectin",
+    )
+
+
+class ConferenceMessage(Base):
+    __tablename__ = "conference_messages"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    conference_id: Mapped[str] = mapped_column(ForeignKey("conference_rooms.id", ondelete="CASCADE"), nullable=False, index=True)
+    participant_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    speaker_role: Mapped[str] = mapped_column(String(24), nullable=False)  # farmer | buyer | ai_broker | system
+    speaker_name: Mapped[str] = mapped_column(String(160), default="")
+    transcript: Mapped[str] = mapped_column(Text, nullable=False)
+    client_message_id: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    input_source: Mapped[str] = mapped_column(String(24), default="demo_mic")  # mic_real | demo_mic | text_fallback | ai | system
+    metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+
+    conference: Mapped[ConferenceRoom] = relationship("ConferenceRoom", back_populates="messages")

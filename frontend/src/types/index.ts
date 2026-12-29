@@ -228,3 +228,131 @@ export interface Deal {
   }>;
   created_at: string;
 }
+
+export interface CallRequest {
+  id: string;
+  request_code: string;
+  auction_id?: string | null;
+  auction_code?: string | null;
+  lot_id?: string | null;
+  bid_id?: string | null;
+  farmer_id: string;
+  farmer_name: string;
+  farmer_location: string;
+  buyer_id: string;
+  buyer_name: string;
+  buyer_city: string;
+  crop_name?: string | null;
+  variety_name?: string | null;
+  quantity_kg?: number | null;
+  offered_price_per_kg?: number | null;
+  net_amount?: number | null;
+  initiated_by_role: 'farmer' | 'buyer';
+  status: 'pending' | 'accepted' | 'rejected' | 'postponed' | 'cancelled';
+  note: string;
+  response_note: string;
+  conference_id?: string | null;
+  created_at?: string | null;
+  responded_at?: string | null;
+}
+
+export interface ConferenceTerms {
+  crop_name?: string;
+  variety_name?: string;
+  location?: string;
+  pickup_location?: string;
+  declared_quality?: string;
+  quantity_kg?: number;
+  original_expected_price_per_kg?: number | null;
+  original_bid_price_per_kg?: number | null;
+  latest_price_per_kg?: number;
+  mutually_confirmed_price_per_kg?: number | null;
+  gross_amount?: number;
+  transport_responsibility?: string;
+  transport_deduction?: number;
+  other_deductions?: number;
+  net_amount?: number;
+  payment_method?: string;
+  payment_deadline_hours?: number;
+  inspection_conditions?: string;
+  last_updated_by?: string;
+}
+
+export interface ConferenceMessage {
+  id: string;
+  conference_id: string;
+  participant_id?: string | null;
+  speaker_role: 'farmer' | 'buyer' | 'ai_broker' | 'system';
+  speaker_name: string;
+  transcript: string;
+  client_message_id?: string | null;
+  input_source: string;
+  metadata?: Record<string, any>;
+  created_at?: string | null;
+}
+
+export interface ConferenceRoomData {
+  id: string;
+  conference_id: string;
+  conference_code: string;
+  livekit_room: string;
+  call_request_id?: string | null;
+  call_request_code?: string | null;
+  auction_id?: string | null;
+  auction_code?: string | null;
+  lot_id?: string | null;
+  selected_bid_id?: string | null;
+  deal_id?: string | null;
+  conference_mode: 'real' | 'single_laptop_demo';
+  status: string;
+  language: 'te' | 'en';
+  participants: {
+    farmer: {
+      id: string;
+      profile_id?: string | null;
+      name: string;
+      location: string;
+      joined_at?: string | null;
+      confirmed_at?: string | null;
+    };
+    buyer: {
+      id: string;
+      profile_id?: string | null;
+      name: string;
+      location: string;
+      reliability_score: number;
+      joined_at?: string | null;
+      confirmed_at?: string | null;
+    };
+    ai_broker: {
+      id: string;
+      name: string;
+      joined: boolean;
+      engine: string;
+    };
+  };
+  proposed_terms: ConferenceTerms;
+  agreed_terms: ConferenceTerms;
+  farmer_confirmed_at?: string | null;
+  buyer_confirmed_at?: string | null;
+  deal?: {
+    id: string;
+    deal_token_code: string;
+    status: string;
+    agreed_price_per_kg: number;
+    agreed_quantity_kg: number;
+    gross_amount: number;
+    transport_deduction: number;
+    other_deductions: number;
+    net_amount: number;
+    payment_method: string;
+    inspection_conditions: string;
+    farmer_confirmed_at?: string | null;
+    buyer_confirmed_at?: string | null;
+  } | null;
+  messages: ConferenceMessage[];
+  integrations?: Record<string, any>;
+  created_at?: string | null;
+  updated_at?: string | null;
+  ended_at?: string | null;
+}

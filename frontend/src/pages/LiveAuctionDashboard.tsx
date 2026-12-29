@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Activity, ExternalLink, Gavel, Mic, Radio, RefreshCw, Users } from 'lucide-react';
 import { PublicNavbar } from '../components/PublicNavbar';
 import { Button, Card, EmptyState, SkeletonRow, StatusBadge } from '../components/UI';
+import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatKg } from '../services/api';
 
@@ -70,6 +71,11 @@ export const LiveAuctionDashboard: React.FC = () => {
             ))}
           </div>
         )}
+
+        {/* Live Call Requests & Conference Rooms */}
+        <div className="mt-6">
+          <CallRequestsPanel role="admin" title="Active Call Requests & 3-Way Conferences" />
+        </div>
 
         {/* Active Auctions */}
         <div className="mt-8">

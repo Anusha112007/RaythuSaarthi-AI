@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.api.routes_auctions import router as auctions_router
 from app.api.routes_auth import router as auth_router
+from app.api.routes_conference import router as conference_router
 from app.api.routes_platform import router as platform_router
 from app.api.routes_voice import router as voice_router
 from app.config import settings
@@ -90,6 +91,7 @@ app.mount("/uploads", StaticFiles(directory=str(settings.upload_dir)), name="upl
 # Routers
 app.include_router(auth_router)
 app.include_router(auctions_router)
+app.include_router(conference_router)
 app.include_router(platform_router)
 app.include_router(voice_router)
 
@@ -118,3 +120,13 @@ async def ws_auction(websocket: WebSocket, auction_id: str):
             await websocket.receive_text()
     except WebSocketDisconnect:
         ws_manager.disconnect_auction(auction_id, websocket)
+
+
+@app.websocket("/ws/conferences/{conference_id}")
+async def ws_conference(websocket: WebSocket, conference_id: str):
+    await ws_manager.connect_conference(conference_id, websocket)
+    try:
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        ws_manager.disconnect_conference(conference_id, websocket)

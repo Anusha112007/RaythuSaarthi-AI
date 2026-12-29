@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
+import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, downloadPdfWithAuth, formatINR, formatKg } from '../services/api';
 import { Auction, BidRanking, CropInfo, CropLot, Deal } from '../types';
@@ -181,6 +182,30 @@ export const FarmerDashboard: React.FC = () => {
     }
   };
 
+  const requestThreeWayCall = async (auctionId: string, buyerId: string, bidId?: string) => {
+    try {
+      const res = await apiFetch('/api/call-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          auction_id: auctionId,
+          buyer_id: buyerId,
+          bid_id: bidId,
+          initiated_by_role: 'farmer',
+          note: 'Farmer requested a 3-way AI broker negotiation call',
+        }),
+      });
+      pushToast(
+        res.duplicate
+          ? `Call request ${res.call_request.request_code} is already pending.`
+          : `3-way call request ${res.call_request.request_code} sent to Buyer!`,
+        'success'
+      );
+      await loadAll();
+    } catch (e: any) {
+      pushToast(e.message || 'Could not send call request', 'error');
+    }
+  };
+
   const submitComplaint = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -227,6 +252,8 @@ export const FarmerDashboard: React.FC = () => {
                 <StatCard label="Competing Offers" value={totalOffers} icon={<CheckCircle2 className="h-5 w-5" />} />
                 <StatCard label="Deal Tokens" value={deals.length} icon={<FileCheck2 className="h-5 w-5" />} />
               </div>
+
+              <CallRequestsPanel role="farmer" />
 
               <div className="grid gap-4 md:grid-cols-2">
                 <Card className="flex flex-col justify-between bg-forest text-white dark:bg-forest">
@@ -437,6 +464,9 @@ export const FarmerDashboard: React.FC = () => {
                         {d.status === 'AWAITING_CONFIRMATION' && !d.farmer_confirmed_at && (
                           <Button size="sm" variant="amber" onClick={() => handleConfirmDeal(d.id)}>Confirm Terms</Button>
                         )}
+                        <Link to={`/conference/${d.id}`}>
+                          <Button size="sm" variant="outline">3-Way Conference</Button>
+                        </Link>
                         <Button size="sm" variant="outline" onClick={() => openToken(d.id)}>View Token & QR</Button>
                         <Button
                           size="sm"
@@ -541,6 +571,13 @@ export const FarmerDashboard: React.FC = () => {
                         {t('selectOffer')}
                       </Button>
                     )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => requestThreeWayCall(selectedAuction.auction.id, b.buyer_id, b.bid_id)}
+                    >
+                      Request 3-Way Call
+                    </Button>
                     <Button
                       size="sm"
                       variant="ghost"

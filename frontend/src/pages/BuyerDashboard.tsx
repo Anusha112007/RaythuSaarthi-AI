@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
   ClipboardCheck,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
+import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg } from '../services/api';
 import { Auction, BuyerRecord, Deal } from '../types';
@@ -176,6 +178,33 @@ export const BuyerDashboard: React.FC = () => {
     }
   };
 
+  const requestCallToFarmer = async (auction: Auction) => {
+    if (!buyer) return;
+    try {
+      const existing = myBids.find((b) => b.auction_id === auction.id && b.status === 'active');
+      const res = await apiFetch('/api/call-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          auction_id: auction.id,
+          farmer_id: auction.farmer_id,
+          buyer_id: buyer.id,
+          bid_id: existing?.id,
+          initiated_by_role: 'buyer',
+          note: 'Buyer requested a 3-way AI broker call to discuss terms',
+        }),
+      });
+      pushToast(
+        res.duplicate
+          ? `Call request ${res.call_request.request_code} is already pending.`
+          : `3-way call request ${res.call_request.request_code} sent to Farmer!`,
+        'success'
+      );
+      await loadAll();
+    } catch (e: any) {
+      pushToast(e.message || 'Could not send call request', 'error');
+    }
+  };
+
   const calcGross = bidAuction ? Number(bidForm.offered_price_per_kg || 0) * bidAuction.lot.quantity_kg : 0;
   const calcNet = calcGross - Number(bidForm.transport_deduction || 0) - Number(bidForm.other_deductions || 0);
 
@@ -212,6 +241,7 @@ export const BuyerDashboard: React.FC = () => {
                 <StatCard label="Eligible Auctions" value={auctions.length} icon={<Gavel className="h-5 w-5" />} accent="amber" />
                 <StatCard label="Completed Deals" value={buyer?.completed_deals_count || 0} icon={<ClipboardCheck className="h-5 w-5" />} />
               </div>
+              <CallRequestsPanel role="buyer" />
               <Card>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-bold">Open Crop Auctions &amp; Farmer Voice Requests</h2>
@@ -263,14 +293,19 @@ export const BuyerDashboard: React.FC = () => {
                             );
                           })()}
                           {buyer && ['OPEN', 'COLLECTING_BIDS', 'COUNTER_BIDDING', 'AWAITING_FARMER_SELECTION'].includes(a.status) && (
-                            <a
-                              href={`/voice/buyer/${a.id}/${buyer.id}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center rounded-lg border border-forest/40 px-3 py-1.5 text-xs font-bold text-forest hover:bg-forest-soft dark:text-emerald-300"
-                            >
-                              Voice Bid
-                            </a>
+                            <>
+                              <Button size="sm" variant="outline" onClick={() => requestCallToFarmer(a)}>
+                                Request Call
+                              </Button>
+                              <a
+                                href={`/voice/buyer/${a.id}/${buyer.id}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center rounded-lg border border-forest/40 px-3 py-1.5 text-xs font-bold text-forest hover:bg-forest-soft dark:text-emerald-300"
+                              >
+                                Voice Bid
+                              </a>
+                            </>
                           )}
                         </div>
                       </div>
@@ -327,6 +362,9 @@ export const BuyerDashboard: React.FC = () => {
                         {d.status === 'AWAITING_CONFIRMATION' && !d.buyer_confirmed_at && (
                           <Button size="sm" variant="amber" onClick={() => confirmDeal(d.id)}>Confirm Terms</Button>
                         )}
+                        <Link to={`/conference/${d.id}`}>
+                          <Button size="sm" variant="outline">3-Way Conference</Button>
+                        </Link>
                         {['CONDITIONALLY_CONFIRMED', 'INSPECTION_PENDING'].includes(d.status) && (
                           <Button size="sm" onClick={() => setInspectDeal(d)}>Record Physical Inspection</Button>
                         )}
