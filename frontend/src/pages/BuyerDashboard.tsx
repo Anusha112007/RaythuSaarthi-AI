@@ -14,7 +14,6 @@ import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } f
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { BuyerPurchasingProfileCard, IncomingProposalsCard } from '../components/BuyerPurchasingPanel';
 import { RythuBotCharacter } from '../components/RythuBot';
-import { VerificationStatusPanel } from '../components/VerificationBadge';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg } from '../services/api';
 import { Auction, BuyerRecord, Deal } from '../types';
@@ -231,15 +230,8 @@ export const BuyerDashboard: React.FC = () => {
         <SkeletonRow count={4} />
       ) : (
         <>
-          {buyer && buyer.verification_status !== 'approved' && (
-            <div className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-              <strong>Account Verification {buyer.verification_status.toUpperCase()}:</strong> Admin approval is required before placing bids or receiving automated calls.
-            </div>
-          )}
-
           {tab === 'overview' && (
             <div className="space-y-6">
-              <VerificationStatusPanel role="buyer" onStatusChange={loadAll} />
               <Card className="flex flex-wrap items-center justify-between gap-4 border-2 border-[#69C9E8] bg-[#E6F6FC]/70">
                 <div className="flex items-center gap-4">
                   <RythuBotCharacter state="greeting" variant="buyer" size="sm" className="shrink-0" />
@@ -260,7 +252,7 @@ export const BuyerDashboard: React.FC = () => {
                 </Link>
               </Card>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard label={isTe ? 'ధృవీకరణ' : 'Verification'} value={buyer?.verification_status.toUpperCase() || '—'} icon={<ShieldCheck className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'ఖాతా స్థితి' : 'Account Status'} value={isTe ? 'యాక్టివ్' : 'ACTIVE'} icon={<ShieldCheck className="h-5 w-5" />} />
                 <StatCard
                   label={isTe ? 'నమ్మక స్కోరు' : 'Reliability Score'}
                   value={

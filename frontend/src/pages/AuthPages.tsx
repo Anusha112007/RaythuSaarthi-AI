@@ -546,7 +546,7 @@ export const RegisterPage: React.FC = () => {
                     <span>Mark as DEMO GST application (synthetic test GSTIN — NOT official verification)</span>
                   </label>
                   <p className="sm:col-span-2 text-[10px] text-slate-600 dark:text-slate-300">
-                    New buyer accounts start as <strong>unverified</strong> and do not appear in Farmer/FPO recommendations until an administrator reviews your GST certificate &amp; approves your account.
+                    Buyer verification is currently optional — registered buyers can immediately receive Farmer/FPO recommendations and submit bids once their purchasing requirements are set.
                   </p>
                 </div>
               </div>

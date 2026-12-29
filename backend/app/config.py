@@ -58,7 +58,7 @@ class Settings:
         default_factory=lambda: int(os.getenv("AUCTION_DEFAULT_DURATION_HOURS", "24"))
     )
     require_buyer_verification: bool = field(
-        default_factory=lambda: os.getenv("REQUIRE_BUYER_VERIFICATION", "true").lower() == "true"
+        default_factory=lambda: os.getenv("REQUIRE_BUYER_VERIFICATION", "false").lower() == "true"
     )
     require_farmer_verification: bool = field(
         default_factory=lambda: os.getenv("REQUIRE_FARMER_VERIFICATION", "true").lower() == "true"

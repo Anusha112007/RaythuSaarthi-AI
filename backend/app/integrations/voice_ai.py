@@ -301,7 +301,6 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
             "Always speak concisely (1–3 short sentences) because your response will be spoken aloud as audio. "
             f"Respond in {lang_desc}. "
             "CAPABILITIES: "
-            "0. FIRST check `get_buyer_verification_status` before bidding or negotiating. If the buyer is NOT `VERIFIED`, politely explain in Telugu/English that their GST registration certificate is under review and they can update their purchasing profile now, but bidding & negotiations open after administrator approval. NEVER bypass verification. "
             "1. When the buyer tells you what crops, varieties, quantities (kg/quintal/tonne), procurement region, or max price they want to buy, call `update_buyer_purchasing_profile` to save it into the database so both Individual Farmers and FPOs dynamically match with them! "
             "2. Whenever the buyer asks about incoming offers/proposals (or at session start), call `get_incoming_farmer_proposals` and clearly distinguish whether each proposal is from an **Individual Farmer** or an **FPO Collective Lot** (with contributing farmer count & total bulk kg). "
             "3. When the buyer wants to bid on a proposal/auction, collect offered price/kg, transport responsibility/deduction, and payment timeline, call `calculate_net_earnings`, confirm, and call `submit_buyer_bid` with the exact `auction_id` from the proposal. "
