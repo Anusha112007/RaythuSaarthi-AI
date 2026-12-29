@@ -48,6 +48,11 @@ class ConverseReq(BaseModel):
     session_id: str
     message: str = Field(min_length=1, max_length=2000)
     with_tts: bool = True
+    language: Literal["te", "en"] | None = None
+
+
+class UpdateLanguageReq(BaseModel):
+    language: Literal["te", "en"]
 
 
 class ConferenceTokenReq(BaseModel):
@@ -394,6 +399,8 @@ async def create_voice_session(
     if payload.agent_role == "farmer" and payload.resume_if_active and not payload.force_new:
         existing = _find_active_farmer_session(db, profile, resolved_farmer_id, None)
         if existing:
+            if payload.language in ("te", "en"):
+                existing.language = payload.language
             existing.status = "active"
             existing.last_activity_at = utc_now()
             db.commit()
@@ -495,6 +502,17 @@ def ack_unread_events(session_id: str, db: Session = Depends(get_db)):
     return {"status": "acknowledged", "session_id": sess.id}
 
 
+@router.post("/session/{session_id}/language")
+def update_session_language(session_id: str, payload: UpdateLanguageReq, db: Session = Depends(get_db)):
+    sess = db.get(VoiceSession, session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Voice session not found.")
+    sess.language = payload.language
+    sess.last_activity_at = utc_now()
+    db.commit()
+    return {"status": "updated", "session_id": sess.id, "language": sess.language}
+
+
 @router.post("/converse")
 async def voice_converse(
     payload: ConverseReq,
@@ -504,6 +522,9 @@ async def voice_converse(
     sess = db.get(VoiceSession, payload.session_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Voice session not found.")
+    if payload.language in ("te", "en") and sess.language != payload.language:
+        sess.language = payload.language
+        db.commit()
     res = await run_agent_turn_with_tools(payload.message, sess, db, profile)
     await _emit_ws_events(res.pop("ws_events", []))
     if res.get("mode") in ("missing_credentials", "error"):
@@ -522,12 +543,16 @@ async def voice_audio_turn(
     session_id: str = Form(...),
     file: UploadFile = File(...),
     with_tts: bool = Form(default=True),
+    language: str | None = Form(default=None),
     profile: Profile | None = Depends(get_optional_profile),
     db: Session = Depends(get_db),
 ):
     sess = db.get(VoiceSession, session_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Voice session not found.")
+    if language in ("te", "en") and sess.language != language:
+        sess.language = language
+        db.commit()
     raw = await file.read()
     if len(raw) > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Audio clip exceeds 10 MB limit.")

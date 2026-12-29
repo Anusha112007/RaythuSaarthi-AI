@@ -88,16 +88,20 @@ export const LoginPage: React.FC = () => {
             {lang === 'en' ? 'తెలుగు' : 'EN'}
           </button>
           <Link to="/" className="inline-flex items-center gap-1 text-xs font-extrabold text-[#5F705D] hover:text-[#283B2A]">
-            <ArrowLeft className="h-3.5 w-3.5" /> Home
+            <ArrowLeft className="h-3.5 w-3.5" /> {lang === 'te' ? 'హోమ్' : 'Home'}
           </Link>
         </div>
       </div>
 
-      <Card className="w-full max-w-md p-6 sm:p-8">
+      <Card className={`w-full max-w-md p-6 sm:p-8 ${lang === 'te' ? 'telugu-text' : ''}`}>
         <div className="mb-3 flex flex-col items-center text-center">
           <RythuBotCharacter state={err ? 'error' : 'greeting'} size="sm" />
-          <h1 className="mt-2 font-display text-2xl font-bold text-[#283B2A]">Welcome back!</h1>
-          <p className="mt-1 text-sm font-semibold text-[#5F705D]">Sign in to continue to RythuSaarathi AI.</p>
+          <h1 className="mt-2 font-display text-2xl font-bold text-[#283B2A]">
+            {lang === 'te' ? 'తిరిగి స్వాగతం!' : 'Welcome back!'}
+          </h1>
+          <p className="mt-1 text-sm font-semibold text-[#5F705D]">
+            {lang === 'te' ? 'రైతుసారథి AI లోకి సైన్ ఇన్ చేయండి.' : 'Sign in to continue to RythuSaarathi AI.'}
+          </p>
         </div>
 
         {err && (
@@ -108,12 +112,16 @@ export const LoginPage: React.FC = () => {
 
         <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-extrabold text-[#283B2A]">Phone or Email</label>
-            <input {...register('identifier')} placeholder="Enter registered phone or email" className="w-full rounded-2xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-4 py-3 text-sm font-semibold transition focus:border-[#76B947] focus:bg-white" />
+            <label className="mb-1 block text-xs font-extrabold text-[#283B2A]">
+              {lang === 'te' ? 'ఫోన్ నంబర్ లేదా ఈమెయిల్' : 'Phone or Email'}
+            </label>
+            <input {...register('identifier')} placeholder={lang === 'te' ? 'నమోదు చేసిన ఫోన్ లేదా ఈమెయిల్' : 'Enter registered phone or email'} className="w-full rounded-2xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-4 py-3 text-sm font-semibold transition focus:border-[#76B947] focus:bg-white" />
             {errors.identifier && <p className="mt-1 text-xs font-bold text-[#D9534F]">{errors.identifier.message}</p>}
           </div>
           <div>
-            <label className="mb-1 block text-xs font-extrabold text-[#283B2A]">Password</label>
+            <label className="mb-1 block text-xs font-extrabold text-[#283B2A]">
+              {lang === 'te' ? 'పాస్‌వర్డ్' : 'Password'}
+            </label>
             <div className="relative">
               <input type={showPw ? 'text' : 'password'} {...register('password')} placeholder="••••••••" className="w-full rounded-2xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-4 py-3 pr-11 text-sm font-semibold transition focus:border-[#76B947] focus:bg-white" />
               <button
@@ -128,23 +136,29 @@ export const LoginPage: React.FC = () => {
             {errors.password && <p className="mt-1 text-xs font-bold text-[#D9534F]">{errors.password.message}</p>}
           </div>
           <Button type="submit" size="lg" variant="primary" className="w-full uppercase tracking-wider" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in...' : 'Sign In'}
+            {isSubmitting ? (lang === 'te' ? 'సైన్ ఇన్ అవుతోంది...' : 'Signing in...') : (lang === 'te' ? 'సైన్ ఇన్' : 'Sign In')}
           </Button>
         </form>
 
         <div className="mt-5 rounded-2xl border-2 border-[#76B947]/40 bg-[#E8F2DC]/70 p-3 text-center text-xs text-[#367C39]">
-          <p className="font-extrabold">Real Registered Accounts Only</p>
+          <p className="font-extrabold">{lang === 'te' ? 'నిజమైన నమోదిత ఖాతాలు మాత్రమే' : 'Real Registered Accounts Only'}</p>
           <p className="mt-0.5 font-semibold opacity-90">
-            Verified Farmers, FPOs and Buyers connect directly.
+            {lang === 'te' ? 'ధృవీకరించబడిన రైతులు, FPOలు మరియు కొనుగోలుదారులు నేరుగా కలుస్తారు.' : 'Verified Farmers, FPOs and Buyers connect directly.'}
           </p>
         </div>
 
         <p className="mt-4 text-center text-sm font-bold text-[#5F705D]">
-          New here?{' '}
-          <Link to="/register" className="text-[#367C39] hover:underline">Create an account</Link>
+          {lang === 'te' ? 'కొత్తవారా?' : 'New here?'}{' '}
+          <Link to="/register" className="text-[#367C39] hover:underline">
+            {lang === 'te' ? 'ఖాతా తెరవండి' : 'Create an account'}
+          </Link>
         </p>
         <p className="mt-1 text-center text-[11px] font-semibold text-[#5F705D]">
-          Joining under an FPO? Open <strong>Create an account → Farmer → Under FPO</strong>.
+          {lang === 'te' ? (
+            <>FPO కింద చేరాలనుకుంటున్నారా? <strong>ఖాతా తెరవండి → రైతు → Under FPO</strong> ఎంచుకోండి.</>
+          ) : (
+            <>Joining under an FPO? Open <strong>Create an account → Farmer → Under FPO</strong>.</>
+          )}
         </p>
       </Card>
     </div>
@@ -152,7 +166,7 @@ export const LoginPage: React.FC = () => {
 };
 
 export const RegisterPage: React.FC = () => {
-  const { register: registerUser, pushToast } = useApp();
+  const { register: registerUser, pushToast, lang, setLang } = useApp();
   const navigate = useNavigate();
   const [err, setErr] = useState('');
   const [farmerType, setFarmerType] = useState<'individual' | 'fpo'>('individual');
@@ -268,9 +282,22 @@ export const RegisterPage: React.FC = () => {
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 py-10 dark:bg-[#0e1714]">
       <div className="mb-6 flex w-full max-w-lg items-center justify-between">
         <Link to="/"><BrandLogo /></Link>
-        <Link to="/login" className="text-xs font-semibold text-forest hover:underline">Already have an account?</Link>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'en' ? 'te' : 'en')}
+            aria-label="Toggle language"
+            className="inline-flex items-center gap-1 rounded-xl border-2 border-[#D4E3C3] bg-white px-2.5 py-1 text-xs font-extrabold text-[#283B2A]"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#367C39]" />
+            {lang === 'en' ? 'తెలుగు' : 'EN'}
+          </button>
+          <Link to="/login" className="text-xs font-semibold text-forest hover:underline">
+            {lang === 'te' ? 'ఇప్పటికే ఖాతా ఉందా?' : 'Already have an account?'}
+          </Link>
+        </div>
       </div>
-      <Card className="w-full max-w-lg p-6">
+      <Card className={`w-full max-w-lg p-6 ${lang === 'te' ? 'telugu-text' : ''}`}>
         <div className="flex items-center gap-3">
           <RythuBotCharacter
             state={err ? 'error' : 'greeting'}
@@ -279,19 +306,25 @@ export const RegisterPage: React.FC = () => {
             className="shrink-0"
           />
           <div>
-            <h1 className="font-display text-2xl font-bold text-[#283B2A] dark:text-white">Create RythuSaarathi AI Account</h1>
-            <p className="text-sm font-semibold text-[#5F705D]">Join as a farmer, buyer, or FPO coordinator.</p>
+            <h1 className="font-display text-2xl font-bold text-[#283B2A] dark:text-white">
+              {lang === 'te' ? 'రైతుసారథి AI ఖాతా తెరవండి' : 'Create RythuSaarathi AI Account'}
+            </h1>
+            <p className="text-sm font-semibold text-[#5F705D]">
+              {lang === 'te' ? 'రైతు, కొనుగోలుదారు లేదా FPO అధికారిగా చేరండి.' : 'Join as a farmer, buyer, or FPO coordinator.'}
+            </p>
           </div>
         </div>
         {err && <div className="mt-4 rounded-xl border-2 border-[#D9534F] bg-[#FDECEC] p-3 text-xs font-bold text-[#8C2623]">{err}</div>}
         <form onSubmit={handleSubmit(onSubmit)} className="mt-5 grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-2 block text-xs font-extrabold text-[#283B2A]">Choose your role</label>
+            <label className="mb-2 block text-xs font-extrabold text-[#283B2A]">
+              {lang === 'te' ? 'మీ పాత్రను ఎంచుకోండి' : 'Choose your role'}
+            </label>
             <div className="grid grid-cols-3 gap-2.5">
               {[
-                { id: 'farmer', label: 'Farmer', sub: 'Sell crops', art: 'farmer_field' as const, activeCls: 'border-[#76B947] bg-[#E8F2DC] text-[#367C39]', badgeCls: 'bg-[#76B947]' },
-                { id: 'buyer', label: 'Buyer', sub: 'Source produce', art: 'buyer_trader' as const, activeCls: 'border-[#69C9E8] bg-[#E6F6FC] text-[#2881A1]', badgeCls: 'bg-[#3FA3C6]' },
-                { id: 'fpo_coordinator', label: 'FPO', sub: 'Pool & verify', art: 'fpo_group' as const, activeCls: 'border-[#E88B59] bg-[#FDEEE5] text-[#C46838]', badgeCls: 'bg-[#E88B59]' },
+                { id: 'farmer', label: lang === 'te' ? 'రైతు' : 'Farmer', sub: lang === 'te' ? 'పంట అమ్మండి' : 'Sell crops', art: 'farmer_field' as const, activeCls: 'border-[#76B947] bg-[#E8F2DC] text-[#367C39]', badgeCls: 'bg-[#76B947]' },
+                { id: 'buyer', label: lang === 'te' ? 'కొనుగోలుదారు' : 'Buyer', sub: lang === 'te' ? 'పంట కొనండి' : 'Source produce', art: 'buyer_trader' as const, activeCls: 'border-[#69C9E8] bg-[#E6F6FC] text-[#2881A1]', badgeCls: 'bg-[#3FA3C6]' },
+                { id: 'fpo_coordinator', label: 'FPO', sub: lang === 'te' ? 'సమీకరణ & ధృవీకరణ' : 'Pool & verify', art: 'fpo_group' as const, activeCls: 'border-[#E88B59] bg-[#FDEEE5] text-[#C46838]', badgeCls: 'bg-[#E88B59]' },
               ].map(({ id, label, sub, art, activeCls, badgeCls }) => {
                 const active = role === id;
                 return (

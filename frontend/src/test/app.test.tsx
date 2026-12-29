@@ -32,6 +32,28 @@ describe('RythuSaarathi AI frontend core', () => {
     const toggles = screen.getAllByLabelText(/Toggle language/i);
     fireEvent.click(toggles[0]);
     expect(screen.getByText(/మంచి ధర ఒక సంభాషణతోనే మొదలవుతుంది\./)).toBeInTheDocument();
+    expect(screen.getByText(/ఇప్పుడే ప్రారంభించండి/)).toBeInTheDocument();
+    expect(screen.getByText(/రైతుసారథి AI ఎలా పనిచేస్తుంది/)).toBeInTheDocument();
+    // Toggle back to English so subsequent tests start cleanly in EN
+    fireEvent.click(toggles[0]);
+    expect(screen.getByText(/Better prices begin with a conversation\./i)).toBeInTheDocument();
+  });
+
+  it('toggles Telugu and English on LoginPage', () => {
+    render(
+      <AppProvider>
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <LoginPage />
+        </MemoryRouter>
+      </AppProvider>
+    );
+    expect(screen.getByText(/Welcome back!/i)).toBeInTheDocument();
+    const btn = screen.getByRole('button', { name: /తెలుగు/i });
+    fireEvent.click(btn);
+    expect(screen.getByText(/తిరిగి స్వాగతం!/)).toBeInTheDocument();
+    expect(screen.getByText(/ఫోన్ నంబర్ లేదా ఈమెయిల్/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /EN/i }));
+    expect(screen.getByText(/Welcome back!/i)).toBeInTheDocument();
   });
 
   it('renders VoiceOrb accessible state label using RythuBot', () => {

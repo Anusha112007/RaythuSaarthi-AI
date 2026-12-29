@@ -30,7 +30,8 @@ import { apiFetch, formatINR, formatKg, getToken } from '../services/api';
 import { CropLot, Deal } from '../types';
 
 export const CoordinatorDashboard: React.FC = () => {
-  const { user, pushToast, lastWsEvent, wsReconnectCount } = useApp();
+  const { user, lang, pushToast, lastWsEvent, wsReconnectCount } = useApp();
+  const isTe = lang === 'te';
   const [tab, setTab] = useState('overview');
   const [farmers, setFarmers] = useState<any[]>([]);
   const [memberships, setMemberships] = useState<any[]>([]);
@@ -348,21 +349,21 @@ export const CoordinatorDashboard: React.FC = () => {
   const pendingVerifications = Number(verifications.counts?.pending || 0) + Number(verifications.counts?.under_review || 0);
 
   const navItems: NavItem[] = [
-    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: 'verifications', label: 'Farmer Verification', icon: <CheckCircle2 className="h-4 w-4" />, badge: pendingVerifications },
-    { id: 'farmers', label: 'Assigned Farmers', icon: <Users className="h-4 w-4" />, badge: farmers.length + pendingMemberships.length },
-    { id: 'register', label: 'Add Field Farmer', icon: <UserPlus className="h-4 w-4" /> },
-    { id: 'inventory', label: 'Collective Inventory', icon: <Sprout className="h-4 w-4" />, badge: inventory?.by_crop_variety?.length || 0 },
-    { id: 'lots', label: 'Assisted Listings', icon: <Sprout className="h-4 w-4" />, badge: lots.length },
-    { id: 'pools', label: 'Collective Selling', icon: <Layers className="h-4 w-4" />, badge: pools.length },
-    { id: 'bids', label: 'Received Bids', icon: <Gavel className="h-4 w-4" />, badge: fpoAuctions.reduce((s, a) => s + (a.bids_count || 0), 0) },
-    { id: 'deals', label: 'Transactions', icon: <ClipboardList className="h-4 w-4" />, badge: deals.length },
+    { id: 'overview', label: isTe ? 'అవలోకనం' : 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'verifications', label: isTe ? 'రైతు ధృవీకరణ' : 'Farmer Verification', icon: <CheckCircle2 className="h-4 w-4" />, badge: pendingVerifications },
+    { id: 'farmers', label: isTe ? 'సభ్య రైతులు' : 'Assigned Farmers', icon: <Users className="h-4 w-4" />, badge: farmers.length + pendingMemberships.length },
+    { id: 'register', label: isTe ? 'రైతును చేర్చండి' : 'Add Field Farmer', icon: <UserPlus className="h-4 w-4" /> },
+    { id: 'inventory', label: isTe ? 'ఉమ్మడి నిల్వలు' : 'Collective Inventory', icon: <Sprout className="h-4 w-4" />, badge: inventory?.by_crop_variety?.length || 0 },
+    { id: 'lots', label: isTe ? 'పంట లిస్టింగ్స్' : 'Assisted Listings', icon: <Sprout className="h-4 w-4" />, badge: lots.length },
+    { id: 'pools', label: isTe ? 'ఉమ్మడి విక్రయం' : 'Collective Selling', icon: <Layers className="h-4 w-4" />, badge: pools.length },
+    { id: 'bids', label: isTe ? 'వచ్చిన బిడ్లు' : 'Received Bids', icon: <Gavel className="h-4 w-4" />, badge: fpoAuctions.reduce((s, a) => s + (a.bids_count || 0), 0) },
+    { id: 'deals', label: isTe ? 'లావాదేవీలు' : 'Transactions', icon: <ClipboardList className="h-4 w-4" />, badge: deals.length },
   ];
 
   return (
     <DashboardLayout
-      title={user?.coordinator?.fpo_name || 'FPO Coordinator Portal'}
-      subtitle="Connect farmers, aggregate bulk lots, upload field photos & track deals"
+      title={user?.coordinator?.fpo_name || (isTe ? 'FPO అధికారి పోర్టల్' : 'FPO Coordinator Portal')}
+      subtitle={isTe ? 'రైతులను కలపండి, బల్క్ లాట్లు సిద్ధం చేయండి & ఒప్పందాలను ట్రాక్ చేయండి' : 'Connect farmers, aggregate bulk lots, upload field photos & track deals'}
       navItems={navItems}
       activeTab={tab}
       onSelectTab={setTab}
@@ -374,10 +375,10 @@ export const CoordinatorDashboard: React.FC = () => {
           {tab === 'overview' && (
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard label="Assigned Farmers" value={farmers.length} icon={<Users className="h-5 w-5" />} />
-                <StatCard label="Assisted Lots" value={lots.length} icon={<Sprout className="h-5 w-5" />} accent="amber" />
-                <StatCard label="Collective Pools" value={pools.length} icon={<Layers className="h-5 w-5" />} />
-                <StatCard label="Tracked Deals" value={deals.length} icon={<ClipboardList className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'సభ్య రైతులు' : 'Assigned Farmers'} value={farmers.length} icon={<Users className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'పంట లాట్లు' : 'Assisted Lots'} value={lots.length} icon={<Sprout className="h-5 w-5" />} accent="amber" />
+                <StatCard label={isTe ? 'ఉమ్మడి పూల్స్' : 'Collective Pools'} value={pools.length} icon={<Layers className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'ఒప్పందాలు' : 'Tracked Deals'} value={deals.length} icon={<ClipboardList className="h-5 w-5" />} />
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
@@ -396,9 +397,15 @@ export const CoordinatorDashboard: React.FC = () => {
                     <div className="flex items-start gap-3">
                       <RythuBotCharacter state="greeting" variant="fpo" size="sm" className="shrink-0" />
                       <div>
-                        <span className="inline-flex rounded-full bg-[#E88B59] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">FPO RythuSaarathi</span>
-                        <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">Coordinate Your Farmers</h2>
-                        <p className="mt-1 text-xs font-semibold text-[#5F705D]">Pool authorised harvests for stronger bulk prices &amp; connect with verified buyers.</p>
+                        <span className="inline-flex rounded-full bg-[#E88B59] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                          {isTe ? 'FPO రైతుసారథి' : 'FPO RythuSaarathi'}
+                        </span>
+                        <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">
+                          {isTe ? 'మీ రైతులను సమన్వయం చేయండి' : 'Coordinate Your Farmers'}
+                        </h2>
+                        <p className="mt-1 text-xs font-semibold text-[#5F705D]">
+                          {isTe ? 'మంచి బల్క్ ధరల కోసం అనుమతించిన పంటలను సమీకరించి ధృవీకరించబడిన కొనుగోలుదారులను కలవండి.' : 'Pool authorised harvests for stronger bulk prices & connect with verified buyers.'}
+                        </p>
                       </div>
                     </div>
                     <AgriculturalIllustration name="warehouse" className="hidden h-14 w-16 shrink-0 sm:block" />
@@ -406,14 +413,14 @@ export const CoordinatorDashboard: React.FC = () => {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Link to="/voice?role=fpo">
                       <Button variant="purple" size="sm">
-                        <Mic className="h-4 w-4" /> FPO RythuSaarathi Voice
+                        <Mic className="h-4 w-4" /> {isTe ? 'FPO రైతుసారథి వాయిస్' : 'FPO RythuSaarathi Voice'}
                       </Button>
                     </Link>
                     <Button variant="outline" size="sm" onClick={() => { setTab('lots'); setCreateLotOpen(true); }} disabled={farmers.length === 0}>
-                      <Plus className="h-4 w-4" /> Create Crop Lot
+                      <Plus className="h-4 w-4" /> {isTe ? 'పంట లాట్ సృష్టించండి' : 'Create Crop Lot'}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => setTab('pools')}>
-                      <Layers className="h-4 w-4" /> Pool Bulk Lots
+                      <Layers className="h-4 w-4" /> {isTe ? 'బల్క్ పూల్ చేయండి' : 'Pool Bulk Lots'}
                     </Button>
                   </div>
                 </Card>

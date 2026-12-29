@@ -40,7 +40,7 @@ function formatDuration(totalSec: number): string {
 export const ConferenceRoomPage: React.FC = () => {
   const { dealId: routeParam } = useParams(); // accepts conference_id, conference_code, OR deal_id
   const navigate = useNavigate();
-  const { user, pushToast } = useApp();
+  const { user, lang, setLang, pushToast } = useApp();
 
   const [conf, setConf] = useState<ConferenceRoomData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,7 +65,8 @@ export const ConferenceRoomPage: React.FC = () => {
   const [audioOutputOn, setAudioOutputOn] = useState(true);
   const [audioLevel, setAudioLevel] = useState(0);
   const [textDraft, setTextDraft] = useState('');
-  const [language, setLanguage] = useState<'te' | 'en'>('te');
+  const language = lang;
+  const setLanguage = setLang;
   const [ackInspection, setAckInspection] = useState(true);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [diagOpen, setDiagOpen] = useState(false);
@@ -122,7 +123,6 @@ export const ConferenceRoomPage: React.FC = () => {
         return;
       }
       setConf(data);
-      setLanguage(data.language === 'en' ? 'en' : 'te');
       const t = data.proposed_terms || {};
       setTermPrice(String(t.latest_price_per_kg ?? ''));
       setTermQty(String(t.quantity_kg ?? ''));

@@ -19,10 +19,10 @@ export const PublicNavbar: React.FC<{ dark?: boolean }> = () => {
       : '/farmer';
 
   const navLinks = [
-    { label: 'How It Works', to: '/#how-it-works' },
-    { label: 'RythuSaarathi AI', to: '/voice' },
-    { label: 'Live Auctions', to: '/live' },
-    { label: 'Market Prices', to: '/market-prices' },
+    { label: lang === 'te' ? 'ఎలా పనిచేస్తుంది' : 'How It Works', to: '/#how-it-works' },
+    { label: lang === 'te' ? 'రైతుసారథి AI' : 'RythuSaarathi AI', to: '/voice' },
+    { label: lang === 'te' ? 'లైవ్ వేలాలు' : 'Live Auctions', to: '/live' },
+    { label: lang === 'te' ? 'మార్కెట్ ధరలు' : 'Market Prices', to: '/market-prices' },
   ];
 
   const handleAnchor = (to: string) => {
@@ -63,7 +63,7 @@ export const PublicNavbar: React.FC<{ dark?: boolean }> = () => {
           </button>
           {user ? (
             <Link to={dashPath}>
-              <Button size="sm">Dashboard</Button>
+              <Button size="sm">{lang === 'te' ? 'డ్యాష్‌బోర్డ్' : 'Dashboard'}</Button>
             </Link>
           ) : (
             <>
@@ -113,15 +113,15 @@ export const PublicNavbar: React.FC<{ dark?: boolean }> = () => {
             <div className="mt-2 grid grid-cols-2 gap-2 border-t-2 border-[#E8F2DC] pt-3">
               {user ? (
                 <Link to={dashPath} className="col-span-2" onClick={() => setOpen(false)}>
-                  <Button className="w-full">Open Dashboard</Button>
+                  <Button className="w-full">{lang === 'te' ? 'డ్యాష్‌బోర్డ్ తెరవండి' : 'Open Dashboard'}</Button>
                 </Link>
               ) : (
                 <>
                   <Link to="/login" onClick={() => setOpen(false)}>
-                    <Button variant="outline" className="w-full">Sign In</Button>
+                    <Button variant="outline" className="w-full">{lang === 'te' ? 'లాగిన్' : 'Sign In'}</Button>
                   </Link>
                   <Link to="/register" onClick={() => setOpen(false)}>
-                    <Button className="w-full">Get Started</Button>
+                    <Button className="w-full">{lang === 'te' ? 'ప్రారంభించండి' : 'Get Started'}</Button>
                   </Link>
                 </>
               )}

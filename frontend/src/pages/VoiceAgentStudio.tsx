@@ -38,10 +38,28 @@ interface ToolCallItem {
 }
 
 const JOURNEY_STEPS = {
-  farmer: ['Crop', 'Confirm', 'Buyers', 'Bids', 'Deal'],
-  buyer: ['Needs', 'Proposals', 'Compare', 'Bid', 'Deal'],
-  fpo: ['Inventory', 'Pool', 'Buyers', 'Bids', 'Deal'],
+  farmer: {
+    en: ['Crop', 'Confirm', 'Buyers', 'Bids', 'Deal'],
+    te: ['పంట', 'నిర్ధారణ', 'కొనుగోలుదారులు', 'ధరలు', 'ఒప్పందం'],
+  },
+  buyer: {
+    en: ['Needs', 'Proposals', 'Compare', 'Bid', 'Deal'],
+    te: ['అవసరాలు', 'ప్రతిపాదనలు', 'పోలిక', 'బిడ్', 'ఒప్పందం'],
+  },
+  fpo: {
+    en: ['Inventory', 'Pool', 'Buyers', 'Bids', 'Deal'],
+    te: ['నిల్వలు', 'పూల్', 'కొనుగోలుదారులు', 'ధరలు', 'ఒప్పందం'],
+  },
 };
+
+function sanitizeBrandText(text: string): string {
+  return text
+    .replace(/రైతుబిడ్ ఏఐ/g, 'రైతుసారథి ఏఐ')
+    .replace(/రైతుబిడ్ AI/g, 'రైతుసారథి AI')
+    .replace(/రైతుబిడ్/g, 'రైతుసారథి')
+    .replace(/RythuBid AI/gi, 'RythuSaarathi AI')
+    .replace(/RythuBid/gi, 'RythuSaarathi');
+}
 
 export const VoiceAgentStudio: React.FC = () => {
   const { auctionId, buyerId } = useParams();
@@ -52,9 +70,10 @@ export const VoiceAgentStudio: React.FC = () => {
   const mascotVariant: RythuBotRoleVariant = isFpoMode ? 'fpo' : isBuyerMode ? 'buyer' : 'farmer';
   const backRoute = isFpoMode ? '/coordinator' : isBuyerMode ? '/buyer' : '/farmer';
 
-  const { user, pushToast, lastWsEvent, wsConnected, wsReconnectCount, savedFarmerSessionId, setSavedFarmerSessionId } = useApp();
+  const { user, lang, setLang, pushToast, lastWsEvent, wsConnected, wsReconnectCount, savedFarmerSessionId, setSavedFarmerSessionId } = useApp();
 
-  const [language, setLanguage] = useState<'te' | 'en'>('te');
+  const language = lang;
+  const setLanguage = setLang;
   const [mode] = useState<'demo' | 'live'>('live');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionCode, setSessionCode] = useState<string>('');
@@ -129,7 +148,6 @@ export const VoiceAgentStudio: React.FC = () => {
             setHasResumable(res);
             setSessionId(res.session_id);
             setSessionCode(res.session_code);
-            setLanguage(res.language === 'en' ? 'en' : 'te');
             setTranscript(res.transcript || []);
             setExtracted(res.extracted || {});
             if (res.auction) setAuctionData(res.auction);
@@ -155,7 +173,6 @@ export const VoiceAgentStudio: React.FC = () => {
         setSessionId(res.session_id);
         setSessionCode(res.session_code);
         setSavedFarmerSessionId(res.session_id);
-        setLanguage(res.language === 'en' ? 'en' : 'te');
         setTranscript(res.transcript || []);
         setExtracted(res.extracted || {});
         if (res.auction) setAuctionData(res.auction);
@@ -342,6 +359,7 @@ export const VoiceAgentStudio: React.FC = () => {
     const fd = new FormData();
     fd.append('session_id', sessionId);
     fd.append('with_tts', String(!ttsMuted));
+    fd.append('language', language);
     fd.append('file', blob, 'speech.webm');
     try {
       const res = await apiFetch('/api/voice/audio-turn', { method: 'POST', body: fd });
@@ -428,7 +446,7 @@ export const VoiceAgentStudio: React.FC = () => {
     try {
       const res = await apiFetch('/api/voice/converse', {
         method: 'POST',
-        body: JSON.stringify({ session_id: sessionId, message: msg, with_tts: !ttsMuted }),
+        body: JSON.stringify({ session_id: sessionId, message: msg, with_tts: !ttsMuted, language }),
       });
       if (res.mode === 'error' || res.mode === 'missing_credentials') {
         setErrorMsg(res.error || 'AI service error.');
@@ -449,8 +467,27 @@ export const VoiceAgentStudio: React.FC = () => {
     }
   };
 
+  const handleLanguageToggle = async () => {
+    const next: 'te' | 'en' = language === 'te' ? 'en' : 'te';
+    setLanguage(next);
+    // Stop any audio currently playing in the old language
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current.currentTime = 0;
+    }
+    window.speechSynthesis?.cancel?.();
+    if (stage === 'speaking') setStage('idle');
+    if (sessionId) {
+      await apiFetch(`/api/voice/session/${sessionId}/language`, {
+        method: 'POST',
+        body: JSON.stringify({ language: next }),
+      }).catch(() => {});
+    }
+  };
+
   // Compute REAL workflow progress step (1..5) from actual DB state
-  const stepList = isFpoMode ? JOURNEY_STEPS.fpo : isBuyerMode ? JOURNEY_STEPS.buyer : JOURNEY_STEPS.farmer;
+  const stepGroup = isFpoMode ? JOURNEY_STEPS.fpo : isBuyerMode ? JOURNEY_STEPS.buyer : JOURNEY_STEPS.farmer;
+  const stepList = language === 'te' ? stepGroup.te : stepGroup.en;
   const activeStep = extracted.deal_id
     ? 5
     : auctionData?.rankings?.length > 0
@@ -486,9 +523,8 @@ export const VoiceAgentStudio: React.FC = () => {
       ? 'greeting'
       : 'idle';
 
-  const latestAiMessage =
-    [...transcript].reverse().find((m) => m.speaker === 'ai')?.text ||
-    (language === 'te'
+  const defaultGreeting =
+    language === 'te'
       ? isFpoMode
         ? 'నమస్కారం! నేను మీ FPO రైతుసారథిని. మీ ఉమ్మడి పంట నిల్వల గురించి అడగండి!'
         : isBuyerMode
@@ -498,7 +534,12 @@ export const VoiceAgentStudio: React.FC = () => {
       ? 'Namaskaram! I am RythuSaarathi, your FPO assistant. Ask about collective inventory or match bulk buyers!'
       : isBuyerMode
       ? 'Namaskaram! Tell me what crop and quantity you want to buy, and I will find matching proposals!'
-      : 'Namaskaram! I am RythuSaarathi. Tell me which crop you would like to sell today!');
+      : 'Namaskaram! I am RythuSaarathi. Tell me which crop you would like to sell today!';
+
+  // If the user has NOT spoken yet, always display the greeting in the currently toggled language!
+  const hasUserTurn = transcript.some((m) => m.speaker === 'user');
+  const rawLatestAi = [...transcript].reverse().find((m) => m.speaker === 'ai')?.text;
+  const latestAiMessage = hasUserTurn && rawLatestAi ? sanitizeBrandText(rawLatestAi) : defaultGreeting;
 
   const chips = [
     extracted.crop_name ? { label: 'Crop', value: extracted.crop_name } : null,
@@ -549,19 +590,21 @@ export const VoiceAgentStudio: React.FC = () => {
                 );
               })}
             </div>
-            <span className="text-[11px] font-extrabold text-[#5F705D]">
-              {isFpoMode ? 'FPO RythuSaarathi' : isBuyerMode ? 'Buyer RythuSaarathi' : 'Farmer RythuSaarathi'} • Step {activeStep}: {stepList[activeStep - 1]}
-            </span>
+          <span className="text-[11px] font-extrabold text-[#5F705D]">
+            {language === 'te'
+              ? `${isFpoMode ? 'FPO రైతుసారథి' : isBuyerMode ? 'బయ్యర్ రైతుసారథి' : 'రైతు రైతుసారథి'} • దశ ${activeStep}: ${stepList[activeStep - 1]}`
+              : `${isFpoMode ? 'FPO RythuSaarathi' : isBuyerMode ? 'Buyer RythuSaarathi' : 'Farmer RythuSaarathi'} • Step ${activeStep}: ${stepList[activeStep - 1]}`}
+          </span>
           </div>
 
           <button
             type="button"
-            onClick={() => setLanguage(language === 'te' ? 'en' : 'te')}
-            disabled={Boolean(sessionId)}
-            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-3 py-1.5 text-xs font-extrabold text-[#283B2A] hover:bg-[#E8F2DC] disabled:opacity-60"
+            onClick={handleLanguageToggle}
+            aria-label="Toggle language"
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-3 py-1.5 text-xs font-extrabold text-[#283B2A] hover:bg-[#E8F2DC]"
           >
             <Globe className="h-3.5 w-3.5 text-[#367C39]" />
-            {language === 'te' ? 'తెలుగు' : 'EN'}
+            {language === 'te' ? 'EN' : 'తెలుగు'}
           </button>
         </div>
       </header>
@@ -622,11 +665,13 @@ export const VoiceAgentStudio: React.FC = () => {
             <>
               <Button size="lg" variant={isBuyerMode ? 'blue' : isFpoMode ? 'purple' : 'primary'} onClick={() => startConversation(false)} className="px-10 text-lg">
                 <Mic className="h-6 w-6" />
-                {hasResumable ? 'RESUME WITH RYTHUSAARATHI' : language === 'te' ? 'మాట్లాడటం ప్రారంభించండి' : 'START TALKING'}
+                {hasResumable
+                  ? (language === 'te' ? 'రైతుసారథితో కొనసాగించండి' : 'RESUME WITH RYTHUSAARATHI')
+                  : (language === 'te' ? 'మాట్లాడటం ప్రారంభించండి' : 'START TALKING')}
               </Button>
               {!isBuyerMode && hasResumable && (
                 <Button size="md" variant="outline" onClick={() => startConversation(true)}>
-                  Start Fresh
+                  {language === 'te' ? 'కొత్తగా ప్రారంభించండి' : 'Start Fresh'}
                 </Button>
               )}
             </>
@@ -640,7 +685,9 @@ export const VoiceAgentStudio: React.FC = () => {
                 className="px-9 text-base sm:text-lg"
               >
                 {recording ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
-                {recording ? 'STOP & SEND' : language === 'te' ? 'మాట్లాడటానికి నొక్కండి' : 'TAP TO SPEAK'}
+                {recording
+                  ? (language === 'te' ? 'ఆపి పంపండి' : 'STOP & SEND')
+                  : (language === 'te' ? 'మాట్లాడటానికి నొక్కండి' : 'TAP TO SPEAK')}
               </Button>
               <Button variant="outline" size="md" onClick={() => { setMuted((m) => !m); micStreamRef.current?.getAudioTracks().forEach((t) => (t.enabled = muted)); }} aria-label="Mute or unmute mic">
                 {muted ? <MicOff className="h-4 w-4 text-[#D9534F]" /> : <Mic className="h-4 w-4" />}
@@ -649,11 +696,11 @@ export const VoiceAgentStudio: React.FC = () => {
                 {ttsMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4 text-[#3FA3C6]" />}
               </Button>
               <Button variant="outline" size="md" onClick={pauseAndCloseUi} title="Save and pause">
-                <Pause className="h-4 w-4" /> Pause
+                <Pause className="h-4 w-4" /> {language === 'te' ? 'ఆపండి' : 'Pause'}
               </Button>
               {stage === 'connection_failed' && (
                 <Button variant="outline" size="md" onClick={() => startConversation(false)}>
-                  <RotateCcw className="h-4 w-4" /> Retry
+                  <RotateCcw className="h-4 w-4" /> {language === 'te' ? 'మళ్ళీ ప్రయత్నించండి' : 'Retry'}
                 </Button>
               )}
             </>
@@ -788,7 +835,7 @@ export const VoiceAgentStudio: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D4E3C3] bg-white px-4 py-1.5 text-xs font-extrabold text-[#5F705D] hover:text-[#283B2A]"
             >
               <MessageSquare className="h-3.5 w-3.5" />
-              Chat History ({transcript.length})
+              {language === 'te' ? `సంభాషణ చరిత్ర (${transcript.length})` : `Chat History (${transcript.length})`}
               {showHistory ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             </button>
           )}
@@ -798,7 +845,7 @@ export const VoiceAgentStudio: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D4E3C3] bg-white px-4 py-1.5 text-xs font-extrabold text-[#5F705D] hover:text-[#283B2A]"
           >
             <Settings2 className="h-3.5 w-3.5" />
-            Demo Diagnostics
+            {language === 'te' ? 'డయాగ్నస్టిక్స్' : 'Demo Diagnostics'}
             {showDiag ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
         </div>
@@ -814,7 +861,7 @@ export const VoiceAgentStudio: React.FC = () => {
                       : 'border-2 border-[#D4E3C3] bg-[#FFF9EC] text-[#283B2A]'
                   }`}
                 >
-                  {m.text}
+                  {sanitizeBrandText(m.text)}
                 </div>
               </div>
             ))}

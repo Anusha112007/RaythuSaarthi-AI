@@ -224,8 +224,9 @@ export const FarmerDashboard: React.FC = () => {
   const activeAuctionsCount = auctions.filter((a) => ['OPEN', 'COLLECTING_BIDS', 'COUNTER_BIDDING', 'AWAITING_FARMER_SELECTION'].includes(a.status)).length;
   const totalOffers = auctions.reduce((s, a) => s + a.active_bids_count, 0);
 
+  const isTe = lang === 'te';
   const navItems: NavItem[] = [
-    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'overview', label: isTe ? 'అవలోకనం' : 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
     { id: 'create', label: t('createListing'), icon: <PackagePlus className="h-4 w-4" /> },
     { id: 'listings', label: t('activeListings'), icon: <Sprout className="h-4 w-4" />, badge: lots.length },
     { id: 'auctions', label: t('activeAuctions'), icon: <Gavel className="h-4 w-4" />, badge: activeAuctionsCount },
@@ -238,7 +239,7 @@ export const FarmerDashboard: React.FC = () => {
   return (
     <DashboardLayout
       title={`${t('farmerDashWelcome')}, ${user?.full_name.split(' ')[0]}`}
-      subtitle={`${user?.farmer?.village || 'Guntur'}, ${user?.farmer?.district || 'Andhra Pradesh'} • Telugu-first seller workspace`}
+      subtitle={`${user?.farmer?.village || 'Guntur'}, ${user?.farmer?.district || 'Andhra Pradesh'} • ${isTe ? 'తెలుగు-మొదటి విక్రేత పోర్టల్' : 'Telugu-first seller workspace'}`}
       navItems={navItems}
       activeTab={tab}
       onSelectTab={setTab}
@@ -251,10 +252,10 @@ export const FarmerDashboard: React.FC = () => {
             <div className="space-y-6">
               <VerificationStatusPanel role="farmer" onStatusChange={loadAll} />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard label="Crop Listings" value={lots.length} icon={<Sprout className="h-5 w-5" />} />
-                <StatCard label="Active Auctions" value={activeAuctionsCount} icon={<Gavel className="h-5 w-5" />} accent="amber" />
-                <StatCard label="Competing Offers" value={totalOffers} icon={<CheckCircle2 className="h-5 w-5" />} />
-                <StatCard label="Deal Tokens" value={deals.length} icon={<FileCheck2 className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'పంట లిస్టింగ్స్' : 'Crop Listings'} value={lots.length} icon={<Sprout className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'నడుస్తున్న వేలాలు' : 'Active Auctions'} value={activeAuctionsCount} icon={<Gavel className="h-5 w-5" />} accent="amber" />
+                <StatCard label={isTe ? 'వచ్చిన ఆఫర్లు' : 'Competing Offers'} value={totalOffers} icon={<CheckCircle2 className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'డీల్ టోకెన్లు' : 'Deal Tokens'} value={deals.length} icon={<FileCheck2 className="h-5 w-5" />} />
               </div>
 
               <CallRequestsPanel role="farmer" />
@@ -266,28 +267,36 @@ export const FarmerDashboard: React.FC = () => {
                   <div className="flex items-start gap-4">
                     <RythuBotCharacter state="greeting" variant="farmer" size="sm" className="shrink-0" />
                     <div>
-                      <span className="inline-flex rounded-full bg-[#367C39] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">RythuSaarathi Voice Selling</span>
+                      <span className="inline-flex rounded-full bg-[#367C39] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                        {isTe ? 'రైతుసారథి వాయిస్ విక్రయం' : 'RythuSaarathi Voice Selling'}
+                      </span>
                       <h2 className="mt-1.5 font-display text-2xl font-bold text-[#283B2A]">{t('startVoiceCall')}</h2>
-                      <p className="mt-1 text-sm font-semibold text-[#5F705D]">Speak in Telugu or English to list produce and review net buyer offers.</p>
+                      <p className="mt-1 text-sm font-semibold text-[#5F705D]">
+                        {isTe ? 'తెలుగు లేదా ఇంగ్లీష్‌లో మాట్లాడి పంట వివరాలు నమోదు చేయండి మరియు నికర ఆఫర్లను పోల్చుకోండి.' : 'Speak in Telugu or English to list produce and review net buyer offers.'}
+                      </p>
                     </div>
                   </div>
                   <div className="mt-5 flex flex-wrap gap-3">
                     <Link to="/voice">
                       <Button variant="primary" size="md">
                         <Mic className="h-4 w-4" />
-                        {voiceSession ? `Resume RythuSaarathi (${voiceSession.unread_events?.length || 0} new)` : t('startVoiceCall')}
+                        {voiceSession
+                          ? (isTe ? `రైతుసారథి కొనసాగించండి (${voiceSession.unread_events?.length || 0} కొత్తవి)` : `Resume RythuSaarathi (${voiceSession.unread_events?.length || 0} new)`)
+                          : t('startVoiceCall')}
                       </Button>
                     </Link>
                     <Button variant="outline" onClick={() => setTab('create')}>
-                      + Create via Form
+                      {isTe ? '+ ఫారమ్ ద్వారా నమోదు' : '+ Create via Form'}
                     </Button>
                   </div>
                 </Card>
 
                 <Card>
-                  <h2 className="text-base font-bold text-charcoal dark:text-white">Quick Offer Review</h2>
+                  <h2 className="text-base font-bold text-charcoal dark:text-white">{isTe ? 'త్వరిత ఆఫర్ సమీక్ష' : 'Quick Offer Review'}</h2>
                   {auctions.filter((a) => a.active_bids_count > 0).length === 0 ? (
-                    <p className="mt-3 text-sm text-slate-500">No offers received yet. Create a lot to match verified buyers.</p>
+                    <p className="mt-3 text-sm text-slate-500">
+                      {isTe ? 'ఇంకా ఆఫర్లు రాలేదు. కొనుగోలుదారులను కనుగొనడానికి పంట వివరాలు నమోదు చేయండి.' : 'No offers received yet. Create a lot to match verified buyers.'}
+                    </p>
                   ) : (
                     <div className="mt-3 space-y-2.5">
                       {auctions.filter((a) => a.active_bids_count > 0).slice(0, 3).map((a) => (

@@ -20,7 +20,8 @@ import { apiFetch, formatINR, formatKg } from '../services/api';
 import { Auction, BuyerRecord, Deal } from '../types';
 
 export const BuyerDashboard: React.FC = () => {
-  const { user, pushToast, lastWsEvent, wsReconnectCount } = useApp();
+  const { user, lang, pushToast, lastWsEvent, wsReconnectCount } = useApp();
+  const isTe = lang === 'te';
   const [tab, setTab] = useState('overview');
   const [buyer, setBuyer] = useState<BuyerRecord | null>(null);
   const [auctions, setAuctions] = useState<Auction[]>([]);
@@ -212,16 +213,16 @@ export const BuyerDashboard: React.FC = () => {
   const calcNet = calcGross - Number(bidForm.transport_deduction || 0) - Number(bidForm.other_deductions || 0);
 
   const navItems: NavItem[] = [
-    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
-    { id: 'auctions', label: 'Eligible Auctions', icon: <Gavel className="h-4 w-4" />, badge: auctions.length },
-    { id: 'deals', label: 'Won Deals & Inspection', icon: <FileCheck2 className="h-4 w-4" />, badge: deals.length },
-    { id: 'profile', label: 'Verification & Opt-In', icon: <Settings className="h-4 w-4" /> },
+    { id: 'overview', label: isTe ? 'అవలోకనం' : 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'auctions', label: isTe ? 'అర్హమైన వేలాలు' : 'Eligible Auctions', icon: <Gavel className="h-4 w-4" />, badge: auctions.length },
+    { id: 'deals', label: isTe ? 'గెలిచిన ఒప్పందాలు' : 'Won Deals & Inspection', icon: <FileCheck2 className="h-4 w-4" />, badge: deals.length },
+    { id: 'profile', label: isTe ? 'ధృవీకరణ & ప్రొఫైల్' : 'Verification & Opt-In', icon: <Settings className="h-4 w-4" /> },
   ];
 
   return (
     <DashboardLayout
-      title={buyer?.business_name || user?.full_name || 'Buyer Workspace'}
-      subtitle="Verified agricultural buyer portal • Confidential bidding enabled"
+      title={buyer?.business_name || user?.full_name || (isTe ? 'కొనుగోలుదారు పోర్టల్' : 'Buyer Workspace')}
+      subtitle={isTe ? 'ధృవీకరించబడిన కొనుగోలుదారు పోర్టల్ • గోప్యమైన బిడ్డింగ్' : 'Verified agricultural buyer portal • Confidential bidding enabled'}
       navItems={navItems}
       activeTab={tab}
       onSelectTab={setTab}
@@ -243,19 +244,25 @@ export const BuyerDashboard: React.FC = () => {
                 <div className="flex items-center gap-4">
                   <RythuBotCharacter state="greeting" variant="buyer" size="sm" className="shrink-0" />
                   <div>
-                    <span className="inline-flex rounded-full bg-[#3FA3C6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Buyer RythuSaarathi</span>
-                    <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">Smart Crop Procurement</h2>
-                    <p className="text-xs font-semibold text-[#5F705D]">Tell RythuSaarathi your required crop, quantity &amp; budget to receive verified Farmer and FPO proposals.</p>
+                    <span className="inline-flex rounded-full bg-[#3FA3C6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                      {isTe ? 'బయ్యర్ రైతుసారథి' : 'Buyer RythuSaarathi'}
+                    </span>
+                    <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">
+                      {isTe ? 'స్మార్ట్ పంట కొనుగోలు' : 'Smart Crop Procurement'}
+                    </h2>
+                    <p className="text-xs font-semibold text-[#5F705D]">
+                      {isTe ? 'మీకు అవసరమైన పంట, పరిమాణం & బడ్జెట్ చెబితే ధృవీకరించబడిన రైతు & FPO ప్రతిపాదనలను పొందండి.' : 'Tell RythuSaarathi your required crop, quantity & budget to receive verified Farmer and FPO proposals.'}
+                    </p>
                   </div>
                 </div>
                 <Link to="/voice?role=buyer">
-                  <Button variant="blue" size="sm">Talk to Buyer RythuSaarathi</Button>
+                  <Button variant="blue" size="sm">{isTe ? 'బయ్యర్ రైతుసారథితో మాట్లాడండి' : 'Talk to Buyer RythuSaarathi'}</Button>
                 </Link>
               </Card>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard label="Verification" value={buyer?.verification_status.toUpperCase() || '—'} icon={<ShieldCheck className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'ధృవీకరణ' : 'Verification'} value={buyer?.verification_status.toUpperCase() || '—'} icon={<ShieldCheck className="h-5 w-5" />} />
                 <StatCard
-                  label="Reliability Score"
+                  label={isTe ? 'నమ్మక స్కోరు' : 'Reliability Score'}
                   value={
                     buyer && (buyer.completed_deals_count > 0 || buyer.cancelled_deals_count > 0)
                       ? `${buyer.reliability_score}/100`
@@ -263,8 +270,8 @@ export const BuyerDashboard: React.FC = () => {
                   }
                   icon={<CheckCircle2 className="h-5 w-5" />}
                 />
-                <StatCard label="Your Auctions" value={auctions.length} icon={<Gavel className="h-5 w-5" />} accent="amber" />
-                <StatCard label="Completed Deals" value={buyer?.completed_deals_count || 0} icon={<ClipboardCheck className="h-5 w-5" />} />
+                <StatCard label={isTe ? 'మీ వేలాలు' : 'Your Auctions'} value={auctions.length} icon={<Gavel className="h-5 w-5" />} accent="amber" />
+                <StatCard label={isTe ? 'పూర్తైన ఒప్పందాలు' : 'Completed Deals'} value={buyer?.completed_deals_count || 0} icon={<ClipboardCheck className="h-5 w-5" />} />
               </div>
               <CallRequestsPanel role="buyer" />
               <BuyerPurchasingProfileCard onProfileSaved={loadAll} />
