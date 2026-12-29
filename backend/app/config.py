@@ -58,8 +58,13 @@ class Settings:
         default_factory=lambda: int(os.getenv("AUCTION_DEFAULT_DURATION_HOURS", "24"))
     )
     require_buyer_verification: bool = field(
-        default_factory=lambda: os.getenv("REQUIRE_BUYER_VERIFICATION", "false").lower() == "true"
+        default_factory=lambda: os.getenv("REQUIRE_BUYER_VERIFICATION", "true").lower() == "true"
     )
+    require_farmer_verification: bool = field(
+        default_factory=lambda: os.getenv("REQUIRE_FARMER_VERIFICATION", "true").lower() == "true"
+    )
+    gst_api_url: str = field(default_factory=lambda: os.getenv("GST_API_URL", ""))
+    gst_api_key: str = field(default_factory=lambda: os.getenv("GST_API_KEY", ""))
     enable_demo_seed: bool = field(
         default_factory=lambda: os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true"
     )
@@ -94,6 +99,7 @@ class Settings:
     sms_provider: str = field(default_factory=lambda: os.getenv("SMS_PROVIDER", "simulation").lower())
     agmarknet_api_key: str = field(default_factory=lambda: os.getenv("AGMARKNET_API_KEY", ""))
     upload_dir: Path = field(default_factory=lambda: BASE_DIR / "uploads")
+    private_docs_dir: Path = field(default_factory=lambda: BASE_DIR / "private_uploads")
 
     @property
     def is_dev(self) -> bool:

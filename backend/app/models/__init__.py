@@ -54,8 +54,8 @@ class Profile(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     role: Mapped[Role] = relationship("Role", lazy="joined")
-    farmer: Mapped["Farmer | None"] = relationship("Farmer", back_populates="profile", uselist=False)
-    buyer: Mapped["Buyer | None"] = relationship("Buyer", back_populates="profile", uselist=False)
+    farmer: Mapped["Farmer | None"] = relationship("Farmer", back_populates="profile", foreign_keys="Farmer.profile_id", uselist=False)
+    buyer: Mapped["Buyer | None"] = relationship("Buyer", back_populates="profile", foreign_keys="Buyer.profile_id", uselist=False)
     coordinator: Mapped["FPOCoordinator | None"] = relationship("FPOCoordinator", back_populates="profile", uselist=False)
 
 
@@ -69,6 +69,10 @@ class FPOCoordinator(Base):
     district: Mapped[str] = mapped_column(String(100), default="Guntur")
     state: Mapped[str] = mapped_column(String(100), default="Andhra Pradesh")
     assigned_villages: Mapped[list] = mapped_column(JSON, default=list)
+    verification_permission: Mapped[bool] = mapped_column(Boolean, default=True)
+    member_mgmt_permission: Mapped[bool] = mapped_column(Boolean, default=True)
+    inventory_permission: Mapped[bool] = mapped_column(Boolean, default=True)
+    negotiation_permission: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     profile: Mapped[Profile] = relationship("Profile", back_populates="coordinator", lazy="joined")
@@ -86,11 +90,17 @@ class Farmer(Base):
     state: Mapped[str] = mapped_column(String(100), default="Andhra Pradesh")
     default_pickup_location: Mapped[str] = mapped_column(Text, default="")
     land_area_acres: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    farmer_category: Mapped[str] = mapped_column(String(40), default="owner_cultivator")  # owner_cultivator|tenant_farmer|sharecropper|other
+    crops_cultivated: Mapped[list] = mapped_column(JSON, default=list)
+    verification_status: Mapped[str] = mapped_column(String(40), default="NOT_SUBMITTED", index=True)
+    verified_by_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verification_notes: Mapped[str] = mapped_column(Text, default="")
     upi_id_masked: Mapped[str | None] = mapped_column(String(120), nullable=True)
     consent_status: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
-    profile: Mapped[Profile] = relationship("Profile", back_populates="farmer", lazy="joined")
+    profile: Mapped[Profile] = relationship("Profile", back_populates="farmer", foreign_keys=[profile_id], lazy="joined")
 
 
 class Buyer(Base):
@@ -99,13 +109,19 @@ class Buyer(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), unique=True, nullable=False)
     business_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    legal_business_name: Mapped[str] = mapped_column(String(200), default="")
     business_type: Mapped[str] = mapped_column(String(80), default="Trader")
-    gst_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    business_category: Mapped[str] = mapped_column(String(60), default="gst_registered_commercial")
+    business_address: Mapped[str] = mapped_column(Text, default="")
+    gst_number: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     mandi_license: Mapped[str | None] = mapped_column(String(80), nullable=True)
     city: Mapped[str] = mapped_column(String(120), default="Guntur")
     district: Mapped[str] = mapped_column(String(100), default="Guntur", index=True)
     state: Mapped[str] = mapped_column(String(100), default="Andhra Pradesh")
-    verification_status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
+    verification_status: Mapped[str] = mapped_column(String(40), default="NOT_SUBMITTED", index=True)
+    verified_by_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verification_notes: Mapped[str] = mapped_column(Text, default="")
     call_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True)
     profile_completed: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -120,7 +136,7 @@ class Buyer(Base):
     late_payments_count: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
-    profile: Mapped[Profile] = relationship("Profile", back_populates="buyer", lazy="joined")
+    profile: Mapped[Profile] = relationship("Profile", back_populates="buyer", foreign_keys=[profile_id], lazy="joined")
     preferences: Mapped[list["BuyerPreference"]] = relationship("BuyerPreference", back_populates="buyer", cascade="all, delete-orphan", lazy="selectin")
     verifications: Mapped[list["BuyerVerification"]] = relationship("BuyerVerification", back_populates="buyer", cascade="all, delete-orphan", lazy="selectin")
 
@@ -790,3 +806,130 @@ class CropContribution(Base):
     farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
     fpo: Mapped[FPOCoordinator] = relationship("FPOCoordinator", lazy="joined")
     lot: Mapped[CropLot | None] = relationship("CropLot", lazy="joined")
+
+
+# ---------------- Trust & Verification System Models ----------------
+class FPOOfficer(Base):
+    """Explicitly authorised officer permissions linked to one specific FPO."""
+
+    __tablename__ = "fpo_officers"
+    __table_args__ = (UniqueConstraint("fpo_id", "profile_id", name="uq_fpo_officer_profile"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    fpo_id: Mapped[str] = mapped_column(ForeignKey("fpo_coordinators.id", ondelete="CASCADE"), nullable=False, index=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    can_manage_members: Mapped[bool] = mapped_column(Boolean, default=True)
+    can_verify_farmers: Mapped[bool] = mapped_column(Boolean, default=True)
+    can_manage_inventory: Mapped[bool] = mapped_column(Boolean, default=True)
+    can_negotiate: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    fpo: Mapped[FPOCoordinator] = relationship("FPOCoordinator", lazy="joined")
+    profile: Mapped[Profile] = relationship("Profile", lazy="joined")
+
+
+class FarmerVerificationRequest(Base):
+    __tablename__ = "farmer_verification_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    request_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    applicant_profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    assigned_fpo_id: Mapped[str | None] = mapped_column(ForeignKey("fpo_coordinators.id", ondelete="SET NULL"), nullable=True, index=True)
+    assigned_reviewer_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(40), default="PENDING_VERIFICATION", index=True)
+    farmer_category: Mapped[str] = mapped_column(String(40), default="owner_cultivator")
+    crops_cultivated: Mapped[list] = mapped_column(JSON, default=list)
+    cultivated_area_acres: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    farming_location: Mapped[str] = mapped_column(Text, default="")
+    documents_reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
+    farming_activity_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    fpo_membership_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    local_verification_findings: Mapped[str] = mapped_column(Text, default="")
+    field_verification_performed: Mapped[bool] = mapped_column(Boolean, default=False)
+    field_verification_findings: Mapped[str] = mapped_column(Text, default="")
+    decision_reason: Mapped[str] = mapped_column(Text, default="")
+    review_notes: Mapped[str] = mapped_column(Text, default="")
+    verification_method: Mapped[str] = mapped_column(String(60), default="fpo_officer_manual")
+    is_demo_application: Mapped[bool] = mapped_column(Boolean, default=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
+    assigned_fpo: Mapped[FPOCoordinator | None] = relationship("FPOCoordinator", lazy="joined")
+
+
+class BuyerVerificationRequest(Base):
+    __tablename__ = "buyer_verification_requests"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    request_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
+    applicant_profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    assigned_reviewer_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(40), default="PENDING_VERIFICATION", index=True)
+    business_category: Mapped[str] = mapped_column(String(60), default="gst_registered_commercial")
+    legal_business_name: Mapped[str] = mapped_column(String(200), default="")
+    business_address: Mapped[str] = mapped_column(Text, default="")
+    gstin: Mapped[str] = mapped_column(String(40), default="", index=True)
+    gstin_format_valid: Mapped[bool] = mapped_column(Boolean, default=False)
+    gstin_checksum_valid: Mapped[bool] = mapped_column(Boolean, default=False)
+    duplicate_gstin_flag: Mapped[bool] = mapped_column(Boolean, default=False)
+    certificate_reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
+    official_gst_checked: Mapped[bool] = mapped_column(Boolean, default=False)
+    official_gst_status: Mapped[str] = mapped_column(String(60), default="NOT_CHECKED")
+    official_gst_legal_name: Mapped[str] = mapped_column(String(200), default="")
+    official_gst_method: Mapped[str] = mapped_column(String(80), default="")
+    official_gst_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    business_name_match: Mapped[bool] = mapped_column(Boolean, default=False)
+    decision_reason: Mapped[str] = mapped_column(Text, default="")
+    review_notes: Mapped[str] = mapped_column(Text, default="")
+    verification_method: Mapped[str] = mapped_column(String(60), default="admin_manual_gst_review")
+    is_demo_application: Mapped[bool] = mapped_column(Boolean, default=False)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    buyer: Mapped[Buyer] = relationship("Buyer", lazy="joined")
+
+
+class VerificationDocument(Base):
+    """Private verification document stored outside public /uploads."""
+
+    __tablename__ = "verification_documents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    request_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)  # farmer | buyer
+    verification_request_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    owner_profile_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True)
+    document_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(200), default="")
+    content_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    is_demo_document: Mapped[bool] = mapped_column(Boolean, default=False)
+    review_status: Mapped[str] = mapped_column(String(30), default="pending")  # pending | reviewed | rejected
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class VerificationReview(Base):
+    """Immutable decision & review history trail."""
+
+    __tablename__ = "verification_reviews"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    request_type: Mapped[str] = mapped_column(String(20), nullable=False, index=True)  # farmer | buyer
+    verification_request_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    reviewer_profile_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    previous_status: Mapped[str] = mapped_column(String(40), default="")
+    new_status: Mapped[str] = mapped_column(String(40), nullable=False)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    verification_method: Mapped[str] = mapped_column(String(60), default="manual")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

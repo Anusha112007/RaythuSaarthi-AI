@@ -13,6 +13,7 @@ import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { BuyerPurchasingProfileCard, IncomingProposalsCard } from '../components/BuyerPurchasingPanel';
+import { VerificationStatusPanel } from '../components/VerificationBadge';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg } from '../services/api';
 import { Auction, BuyerRecord, Deal } from '../types';
@@ -236,6 +237,7 @@ export const BuyerDashboard: React.FC = () => {
 
           {tab === 'overview' && (
             <div className="space-y-6">
+              <VerificationStatusPanel role="buyer" onStatusChange={loadAll} />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard label="Verification" value={buyer?.verification_status.toUpperCase() || '—'} icon={<ShieldCheck className="h-5 w-5" />} />
                 <StatCard

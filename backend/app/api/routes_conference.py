@@ -891,6 +891,13 @@ async def create_call_request(
     if not farmer or not buyer:
         raise HTTPException(status_code=404, detail="Farmer or Buyer not found.")
 
+    if actor and actor.role:
+        from app.api.routes_verification import ensure_buyer_verified_or_403, ensure_farmer_verified_or_403
+        if actor.role.name == "farmer":
+            ensure_farmer_verified_or_403(farmer, "request a negotiation call")
+        elif actor.role.name == "buyer":
+            ensure_buyer_verified_or_403(buyer, "request a negotiation call")
+
     init_role = payload.initiated_by_role or (
         "buyer" if (actor and actor.role.name == "buyer")
         else "fpo" if (actor and actor.role.name == "fpo_coordinator")

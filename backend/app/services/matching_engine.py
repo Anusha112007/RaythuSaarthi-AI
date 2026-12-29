@@ -230,7 +230,7 @@ def _evaluate_buyer_for_lot(
             reasons.append(f"Same state ({buyer.state})")
 
         # 7. Verification & reliability bonus
-        if buyer.verification_status == "approved":
+        if (buyer.verification_status or "").upper() in ("VERIFIED", "APPROVED"):
             score += 5.0
             reasons.append("Admin-verified buyer")
         else:
@@ -250,7 +250,7 @@ def _evaluate_buyer_for_lot(
         **base_info,
         "match_score": round(min(100.0, best_score), 2),
         "match_reasons": best_reasons,
-        "can_bid_immediately": buyer.verification_status == "approved",
+        "can_bid_immediately": (buyer.verification_status or "").upper() in ("VERIFIED", "APPROVED"),
         "required_crop": best_pref.crop_name,
         "crop_slug": best_pref.crop_slug or canon_lot["slug"],
         "crop_subtype": best_pref.crop_subtype or canon_lot["subtype"],
@@ -308,16 +308,24 @@ def match_registered_buyers_detailed(
     excluded: list[dict[str, Any]] = []
     completed_profiles = 0
 
+    enforce_verified = only_approved or settings.require_buyer_verification
     for buyer in all_buyers:
         if buyer.preferences and len(buyer.preferences) > 0:
             completed_profiles += 1
-        if only_approved and buyer.verification_status != "approved":
+        b_status = (buyer.verification_status or "NOT_SUBMITTED").upper()
+        if enforce_verified and b_status != "VERIFIED":
+            reason_code = "account_suspended" if b_status == "SUSPENDED" else "verification_required"
+            reason_msg = (
+                "Buyer account is suspended and cannot participate in marketplace matching."
+                if b_status == "SUSPENDED"
+                else f"Buyer verification status is {b_status}. Only VERIFIED buyers appear in recommendations."
+            )
             excluded.append({
                 "buyer_id": buyer.id,
                 "business_name": buyer.business_name,
                 "verification_status": buyer.verification_status,
-                "reason_code": "pending_verification",
-                "reason": "Buyer account is awaiting admin verification.",
+                "reason_code": reason_code,
+                "reason": reason_msg,
             })
             continue
         m_entry, e_entry = _evaluate_buyer_for_lot(
@@ -331,7 +339,7 @@ def match_registered_buyers_detailed(
     # Sort deterministically: approved first if same tier, highest match score, non-demo newly registered accounts ranked equally by real score!
     matched.sort(key=lambda m: (
         -m["match_score"],
-        0 if m["verification_status"] == "approved" else 1,
+        0 if (m["verification_status"] or "").upper() in ("VERIFIED", "APPROVED") else 1,
         -m["reliability_score"],
         m["business_name"],
     ))

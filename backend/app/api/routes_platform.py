@@ -218,8 +218,8 @@ def update_complaint(
 @router.get("/admin/analytics")
 def admin_analytics(admin: Profile = Depends(require_roles("admin")), db: Session = Depends(get_db)):
     farmers_count = db.scalar(select(func.count(Farmer.id))) or 0
-    verified_buyers = db.scalar(select(func.count(Buyer.id)).where(Buyer.verification_status == "approved")) or 0
-    pending_buyers = db.scalar(select(func.count(Buyer.id)).where(Buyer.verification_status == "pending")) or 0
+    verified_buyers = db.scalar(select(func.count(Buyer.id)).where(Buyer.verification_status.in_(["VERIFIED", "approved"]))) or 0
+    pending_buyers = db.scalar(select(func.count(Buyer.id)).where(Buyer.verification_status.in_(["PENDING_VERIFICATION", "UNDER_REVIEW", "pending"]))) or 0
     active_auctions = db.scalar(
         select(func.count(Auction.id)).where(
             Auction.status.in_(["OPEN", "COLLECTING_BIDS", "COUNTER_BIDDING", "AWAITING_FARMER_SELECTION"])
@@ -483,8 +483,8 @@ async def tool_submit_bid(
     buyer = db.get(Buyer, body.get("buyer_id"))
     if not auction or not buyer:
         raise HTTPException(status_code=404, detail="Auction or buyer not found.")
-    if settings.require_buyer_verification and buyer.verification_status != "approved":
-        raise HTTPException(status_code=403, detail="Only approved buyers can submit bids.")
+    if settings.require_buyer_verification and (buyer.verification_status or "").upper() != "VERIFIED":
+        raise HTTPException(status_code=403, detail="Only verified buyers can submit bids.")
     gross, net = calculate_bid_totals(
         body["offered_price_per_kg"],
         auction.lot.quantity_kg,

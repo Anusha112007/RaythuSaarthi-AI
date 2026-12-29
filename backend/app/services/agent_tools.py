@@ -364,6 +364,26 @@ GEMINI_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "get_farmer_verification_status",
+        "description": "Check the authenticated farmer's real backend verification status (NOT_SUBMITTED, PENDING_VERIFICATION, UNDER_REVIEW, ADDITIONAL_INFORMATION_REQUIRED, VERIFIED, REJECTED, SUSPENDED), assigned FPO, and officer feedback.",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "get_required_documents",
+        "description": "Return required verification documents for farmers (including tenant farmers — Aadhaar not mandatory, land ownership not required).",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "get_buyer_verification_status",
+        "description": "Check the authenticated buyer's real backend GST verification status, GSTIN validation result, and admin feedback.",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "get_required_business_documents",
+        "description": "Return required GST & business verification documents for commercial buyers.",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
 ]
 
 
@@ -568,6 +588,15 @@ def execute_agent_tool(
         lot = db.get(CropLot, lot_id)
         if not lot:
             return {"error": "Lot not found."}, events
+        from app.config import settings
+        if settings.require_farmer_verification and session.agent_role == "farmer":
+            f_obj = _resolve_farmer(db, actor, ctx)
+            if (f_obj.verification_status or "").upper() != "VERIFIED":
+                return {
+                    "error": f"Farmer verification required (current status: {f_obj.verification_status}). Wait for your FPO officer to approve your verification application before sending bidding invitations.",
+                    "verification_status": f_obj.verification_status,
+                    "blocked_by_verification": True,
+                }, events
         existing = db.scalar(select(Auction).where(Auction.lot_id == lot.id, Auction.status.in_(["OPEN", "COLLECTING_BIDS", "COUNTER_BIDDING", "AWAITING_FARMER_SELECTION"])))
         if existing:
             ctx["auction_id"] = existing.id
@@ -627,8 +656,15 @@ def execute_agent_tool(
         buyer = db.get(Buyer, buyer_id)
         if not auction or not buyer:
             return {"error": "Auction or buyer not found."}, events
-        if settings.require_buyer_verification and buyer.verification_status != "approved":
-            return {"error": "Only admin-verified buyers may submit bids."}, events
+        from app.config import settings
+        if settings.require_buyer_verification and (buyer.verification_status or "").upper() != "VERIFIED":
+            return {
+                "error": f"Buyer verification required (current status: {buyer.verification_status}). Cannot submit bids until an administrator approves your GST verification.",
+                "verification_status": buyer.verification_status,
+                "blocked_by_verification": True,
+            }, events
+        if settings.require_buyer_verification and (buyer.verification_status or "").upper() != "VERIFIED":
+            return {"error": "Only verified buyers may submit bids."}, events
         # Prevent duplicate active bid in same round — update instead if buyer revises via voice
         dup = db.scalar(
             select(Bid).where(Bid.auction_id == auction.id, Bid.buyer_id == buyer.id, Bid.round_number == auction.auction_round, Bid.status == "active")
@@ -933,6 +969,15 @@ def execute_agent_tool(
         lot = db.get(CropLot, lot_id)
         if not lot:
             return {"error": "Lot not found."}, events
+        from app.config import settings
+        if settings.require_farmer_verification and session.agent_role == "farmer":
+            f_obj = _resolve_farmer(db, actor, ctx)
+            if (f_obj.verification_status or "").upper() != "VERIFIED":
+                return {
+                    "error": f"Farmer verification required (current status: {f_obj.verification_status}). Your FPO officer must approve your verification before sending active crop proposals.",
+                    "verification_status": f_obj.verification_status,
+                    "blocked_by_verification": True,
+                }, events
         buyer_ids = list(args.get("buyer_ids") or [])
         if not buyer_ids:
             return {"error": "Provide at least one buyer_id from find_registered_matching_buyers."}, events
@@ -1052,6 +1097,13 @@ def execute_agent_tool(
         if not args.get("explicit_authorisation"):
             return {"status": "awaiting_authorisation", "message": "Obtain explicit farmer authorisation before submitting crop to FPO."}, events
         farmer = _resolve_farmer(db, actor, ctx)
+        from app.config import settings
+        if settings.require_farmer_verification and (farmer.verification_status or "").upper() != "VERIFIED":
+            return {
+                "error": f"Farmer verification required (current status: {farmer.verification_status}). Your FPO officer must approve your verification before contributing crops.",
+                "verification_status": farmer.verification_status,
+                "blocked_by_verification": True,
+            }, events
         if not farmer.coordinator_id:
             return {"error": "Farmer is not linked to an approved FPO yet."}, events
         fpo = db.get(FPOCoordinator, farmer.coordinator_id)
@@ -1170,5 +1222,68 @@ def execute_agent_tool(
                 "net_earnings": float(m_net),
             })
         return {"pool_code": pool.pool_code, "price_per_kg": float(price), "gross_total": float(gross_total), "net_total": float(net_total), "members": breakdown}, events
+
+    if name == "get_farmer_verification_status":
+        from app.models import FarmerVerificationRequest
+        from app.api.routes_verification import is_farmer_verified
+        farmer = _resolve_farmer(db, actor, ctx)
+        req = db.scalar(
+            select(FarmerVerificationRequest)
+            .where(FarmerVerificationRequest.farmer_id == farmer.id)
+            .order_by(FarmerVerificationRequest.created_at.desc())
+        )
+        return {
+            "verification_status": farmer.verification_status or "NOT_SUBMITTED",
+            "is_verified": is_farmer_verified(farmer),
+            "assigned_fpo_name": req.assigned_fpo.fpo_name if (req and req.assigned_fpo) else None,
+            "decision_reason": req.decision_reason if req else "",
+            "review_notes": req.review_notes if req else "",
+            "can_sell_or_send_proposals": is_farmer_verified(farmer),
+        }, events
+
+    if name == "get_required_documents":
+        return {
+            "role": "farmer",
+            "accepted_formats": ["PDF", "JPG", "PNG (max 5 MB)"],
+            "aadhaar_mandatory": False,
+            "land_ownership_mandatory": False,
+            "documents": [
+                "Pattadar passbook / land record (for owner cultivators)",
+                "Tenancy/lease agreement or officer-assisted local farming evidence (for tenant farmers)",
+                "Cultivation record or FPO membership document",
+            ],
+        }, events
+
+    if name == "get_buyer_verification_status":
+        from app.models import BuyerVerificationRequest
+        from app.api.routes_verification import is_buyer_verified
+        buyer = actor.buyer if (actor and actor.buyer) else (db.get(Buyer, ctx["buyer_id"]) if ctx.get("buyer_id") else None)
+        if not buyer:
+            return {"error": "No buyer account linked."}, events
+        req = db.scalar(
+            select(BuyerVerificationRequest)
+            .where(BuyerVerificationRequest.buyer_id == buyer.id)
+            .order_by(BuyerVerificationRequest.created_at.desc())
+        )
+        return {
+            "verification_status": buyer.verification_status or "NOT_SUBMITTED",
+            "is_verified": is_buyer_verified(buyer),
+            "gstin": buyer.gst_number,
+            "official_gst_checked": bool(req.official_gst_checked) if req else False,
+            "official_gst_status": req.official_gst_status if req else "NOT_CHECKED",
+            "decision_reason": req.decision_reason if req else "",
+            "can_bid_or_negotiate": is_buyer_verified(buyer),
+        }, events
+
+    if name == "get_required_business_documents":
+        return {
+            "role": "buyer",
+            "accepted_formats": ["PDF", "JPG", "PNG (max 5 MB)"],
+            "policy_note": "GST verification is this marketplace's onboarding policy for the GST-registered commercial buyer category.",
+            "documents": [
+                "Valid 15-character GSTIN matching legal business name",
+                "GST Registration Certificate (PDF/JPG/PNG)",
+            ],
+        }, events
 
     return {"error": f"Unknown tool '{name}'."}, events

@@ -16,6 +16,7 @@ import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
 import { RecommendationsPanel } from '../components/RecommendationsPanel';
+import { VerificationBadge, VerificationStatusPanel } from '../components/VerificationBadge';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, downloadPdfWithAuth, formatINR, formatKg } from '../services/api';
 import { Auction, BidRanking, CropInfo, CropLot, Deal } from '../types';
@@ -247,6 +248,7 @@ export const FarmerDashboard: React.FC = () => {
         <>
           {tab === 'overview' && (
             <div className="space-y-6">
+              <VerificationStatusPanel role="farmer" onStatusChange={loadAll} />
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard label="Crop Listings" value={lots.length} icon={<Sprout className="h-5 w-5" />} />
                 <StatCard label="Active Auctions" value={activeAuctionsCount} icon={<Gavel className="h-5 w-5" />} accent="amber" />

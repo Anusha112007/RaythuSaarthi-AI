@@ -23,8 +23,16 @@ const registerSchema = z.object({
   village: z.string().min(2, 'Enter village or city'),
   district: z.string().min(2, 'Enter district'),
   business_name: z.string().optional(),
+  legal_business_name: z.string().optional(),
+  business_address: z.string().optional(),
+  gst_number: z.string().optional(),
   fpo_name: z.string().optional(),
   coordinator_id: z.string().optional(),
+  mandal: z.string().optional(),
+  farmer_category: z.enum(['owner_cultivator', 'tenant_farmer', 'sharecropper', 'other']).optional(),
+  crops_cultivated_text: z.string().optional(),
+  land_area_acres: z.string().optional(),
+  is_demo_application: z.boolean().optional(),
   preferred_crop: z.string().optional(),
   preferred_crop_subtype: z.string().optional(),
   preferred_varieties_text: z.string().optional(),
@@ -125,6 +133,7 @@ export const RegisterPage: React.FC = () => {
   const [fpoList, setFpoList] = useState<Array<{ id: string; fpo_name: string; coordinator_name?: string; district: string }>>([]);
   const [fpoLoading, setFpoLoading] = useState(false);
   const [fpoError, setFpoError] = useState('');
+  const [gstCheck, setGstCheck] = useState<any>(null);
   const {
     register,
     handleSubmit,
@@ -138,6 +147,8 @@ export const RegisterPage: React.FC = () => {
       preferred_language: 'te',
       district: 'Guntur',
       coordinator_id: '',
+      farmer_category: 'owner_cultivator',
+      is_demo_application: false,
       required_quantity_unit: 'kg',
       preferred_crop_subtype: 'any',
       consent_granted: true,
@@ -187,8 +198,16 @@ export const RegisterPage: React.FC = () => {
         village: vals.village,
         district: vals.district,
         business_name: vals.business_name,
+        legal_business_name: vals.legal_business_name || vals.business_name,
+        business_address: vals.business_address || `${vals.village}, ${vals.district}`,
+        gst_number: vals.role === 'buyer' ? (vals.gst_number || '').trim().toUpperCase() || null : null,
         fpo_name: vals.fpo_name,
         coordinator_id: vals.role === 'farmer' && farmerType === 'fpo' && vals.coordinator_id ? vals.coordinator_id : null,
+        mandal: vals.mandal || '',
+        farmer_category: vals.farmer_category || 'owner_cultivator',
+        crops_cultivated: (vals.crops_cultivated_text || '').split(',').map((s) => s.trim()).filter(Boolean),
+        land_area_acres: vals.land_area_acres && Number(vals.land_area_acres) > 0 ? Number(vals.land_area_acres) : null,
+        is_demo_application: Boolean(vals.is_demo_application),
         consent_granted: vals.consent_granted,
       };
       if (vals.role === 'farmer' && farmerType === 'fpo' && !payload.coordinator_id) {
@@ -350,6 +369,36 @@ export const RegisterPage: React.FC = () => {
                   )}
                 </div>
               )}
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 border-t border-emerald-200/70 pt-3 text-xs">
+                <div>
+                  <label className="mb-0.5 block text-[11px] font-semibold">Farmer Category</label>
+                  <select {...register('farmer_category')} className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]">
+                    <option value="owner_cultivator">Owner Cultivator</option>
+                    <option value="tenant_farmer">Tenant Farmer (No Land Ownership Needed)</option>
+                    <option value="sharecropper">Sharecropper</option>
+                    <option value="other">Other Cultivator</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-0.5 block text-[11px] font-semibold">Mandal</label>
+                  <input {...register('mandal')} placeholder="e.g., Tenali" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                </div>
+                <div>
+                  <label className="mb-0.5 block text-[11px] font-semibold">Crops Cultivated</label>
+                  <input {...register('crops_cultivated_text')} placeholder="e.g., Red Chilli, Paddy" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                </div>
+                <div>
+                  <label className="mb-0.5 block text-[11px] font-semibold">Cultivated Area (acres)</label>
+                  <input type="number" step="0.1" {...register('land_area_acres')} placeholder="3.5" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                </div>
+                <p className="sm:col-span-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  Your selected FPO officer will review your farming details &amp; supporting evidence (Aadhaar is <strong>not</strong> mandatory) before marketplace selling is enabled. You can upload PDF/JPG/PNG evidence right after signup.
+                </p>
+                <label className="sm:col-span-2 flex items-center gap-2 text-[11px]">
+                  <input type="checkbox" {...register('is_demo_application')} className="accent-forest" />
+                  <span>Mark as DEMO application (hackathon testing only)</span>
+                </label>
+              </div>
             </div>
           )}
           {role === 'buyer' && (
@@ -357,6 +406,57 @@ export const RegisterPage: React.FC = () => {
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-bold uppercase text-slate-600">Business Name</label>
                 <input {...register('business_name')} placeholder="e.g., Guntur Spice Traders" className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 sm:col-span-2 dark:border-amber-900 dark:bg-amber-950/20">
+                <p className="mb-2 text-[11px] font-bold uppercase text-amber-900 dark:text-amber-300">
+                  GST Business Verification (Marketplace Onboarding Policy)
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label className="mb-0.5 block text-[11px] font-semibold">GSTIN (15 characters)</label>
+                    <div className="flex gap-1.5">
+                      <input {...register('gst_number')} placeholder="37ABCDE1234F1Z5" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 font-mono text-xs uppercase dark:border-emerald-800 dark:bg-[#0e1714]" />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          try {
+                            const res = await apiFetch('/api/verification/buyer/validate-gstin', {
+                              method: 'POST',
+                              body: JSON.stringify({ gstin: watch('gst_number') || '' }),
+                            });
+                            setGstCheck(res);
+                          } catch (e: any) {
+                            setGstCheck({ errors: [e.message] });
+                          }
+                        }}
+                      >
+                        Check
+                      </Button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Legal Business Name</label>
+                    <input {...register('legal_business_name')} placeholder="As on GST certificate" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Business Address</label>
+                    <input {...register('business_address')} placeholder="Street, City, State, PIN" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                  </div>
+                  {gstCheck && (
+                    <p className={`sm:col-span-2 text-[11px] font-semibold ${gstCheck.format_valid && gstCheck.checksum_valid && !gstCheck.duplicate_found ? 'text-emerald-800' : 'text-amber-800'}`}>
+                      Format: {gstCheck.format_valid ? 'Valid' : 'Invalid'} • Checksum: {gstCheck.checksum_valid ? 'Valid' : 'Invalid'} • Official verification: Pending admin review. {(gstCheck.errors || []).join(' ')}
+                    </p>
+                  )}
+                  <label className="sm:col-span-2 flex items-center gap-2 text-[11px]">
+                    <input type="checkbox" {...register('is_demo_application')} className="accent-forest" />
+                    <span>Mark as DEMO GST application (synthetic test GSTIN — NOT official verification)</span>
+                  </label>
+                  <p className="sm:col-span-2 text-[10px] text-slate-600 dark:text-slate-300">
+                    New buyer accounts start as <strong>unverified</strong> and do not appear in Farmer/FPO recommendations until an administrator reviews your GST certificate &amp; approves your account.
+                  </p>
+                </div>
               </div>
               <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2 dark:border-emerald-900 dark:bg-emerald-950/20">
                 <p className="mb-2 text-[11px] font-bold uppercase text-forest dark:text-emerald-300">

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
+import { openPrivateDocument, VerificationBadge } from '../components/VerificationBadge';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg, getToken } from '../services/api';
@@ -31,6 +32,17 @@ export const CoordinatorDashboard: React.FC = () => {
   const [tab, setTab] = useState('overview');
   const [farmers, setFarmers] = useState<any[]>([]);
   const [memberships, setMemberships] = useState<any[]>([]);
+  const [verifications, setVerifications] = useState<{ counts: any; applications: any[] }>({ counts: {}, applications: [] });
+  const [verReview, setVerReview] = useState<{ id: string; reason: string; notes: string; docs: boolean; farming: boolean; member: boolean; field: boolean; fieldNotes: string }>({
+    id: '',
+    reason: '',
+    notes: '',
+    docs: true,
+    farming: true,
+    member: true,
+    field: false,
+    fieldNotes: '',
+  });
   const [inventory, setInventory] = useState<any>(null);
   const [fpoAuctions, setFpoAuctions] = useState<any[]>([]);
   const [lots, setLots] = useState<CropLot[]>([]);
@@ -87,9 +99,10 @@ export const CoordinatorDashboard: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     try {
-      const [f, mem, inv, auc, l, p, d] = await Promise.all([
+      const [f, mem, ver, inv, auc, l, p, d] = await Promise.all([
         apiFetch('/api/farmers'),
         apiFetch('/api/fpo/memberships').catch(() => ({ memberships: [] })),
+        apiFetch('/api/fpo/verifications').catch(() => ({ counts: {}, applications: [] })),
         apiFetch('/api/fpo/inventory').catch(() => null),
         apiFetch('/api/fpo/auctions').catch(() => ({ auctions: [] })),
         apiFetch('/api/lots'),
@@ -98,6 +111,7 @@ export const CoordinatorDashboard: React.FC = () => {
       ]);
       setFarmers(f);
       setMemberships(mem.memberships || []);
+      setVerifications(ver || { counts: {}, applications: [] });
       setInventory(inv);
       setFpoAuctions(auc.auctions || []);
       setLots(l);
@@ -120,6 +134,36 @@ export const CoordinatorDashboard: React.FC = () => {
       await loadAll();
     } catch (err: any) {
       pushToast(err.message || `Could not ${action} membership`, 'error');
+    }
+  };
+
+  const reviewFarmerApp = async (reqId: string, action: 'under_review' | 'request_info' | 'approve' | 'reject') => {
+    const useForm = verReview.id === reqId;
+    const reason = useForm ? verReview.reason.trim() : '';
+    if ((action === 'reject' || action === 'request_info') && !reason) {
+      pushToast('Enter a clear reason in the Reason box before rejecting or requesting more info.', 'error');
+      setVerReview((prev) => ({ ...prev, id: reqId }));
+      return;
+    }
+    try {
+      await apiFetch(`/api/fpo/verifications/${reqId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          documents_reviewed: useForm ? verReview.docs : action === 'approve',
+          farming_activity_confirmed: useForm ? verReview.farming : action === 'approve',
+          fpo_membership_confirmed: useForm ? verReview.member : action === 'approve',
+          field_verification_performed: useForm ? verReview.field : false,
+          field_verification_findings: useForm ? verReview.fieldNotes : '',
+          reason,
+          notes: useForm ? verReview.notes : '',
+        }),
+      });
+      pushToast(`Farmer verification marked ${action.replace('_', ' ')}!`, 'success');
+      setVerReview({ id: '', reason: '', notes: '', docs: true, farming: true, member: true, field: false, fieldNotes: '' });
+      await loadAll();
+    } catch (err: any) {
+      pushToast(err.message || 'Verification review failed', 'error');
     }
   };
 
@@ -299,9 +343,11 @@ export const CoordinatorDashboard: React.FC = () => {
   const poolableLots = lots.filter((l) => !['sold', 'reserved', 'pooled'].includes(l.status));
 
   const pendingMemberships = memberships.filter((m) => m.status === 'pending');
+  const pendingVerifications = Number(verifications.counts?.pending || 0) + Number(verifications.counts?.under_review || 0);
 
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'verifications', label: 'Farmer Verification', icon: <CheckCircle2 className="h-4 w-4" />, badge: pendingVerifications },
     { id: 'farmers', label: 'Assigned Farmers', icon: <Users className="h-4 w-4" />, badge: farmers.length + pendingMemberships.length },
     { id: 'register', label: 'Add Field Farmer', icon: <UserPlus className="h-4 w-4" /> },
     { id: 'inventory', label: 'Collective Inventory', icon: <Sprout className="h-4 w-4" />, badge: inventory?.by_crop_variety?.length || 0 },
@@ -366,6 +412,117 @@ export const CoordinatorDashboard: React.FC = () => {
               </div>
 
               <CallRequestsPanel role="fpo" title="FPO ↔ Buyer 3-Way Call Requests" />
+            </div>
+          )}
+
+          {tab === 'verifications' && (
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                <StatCard label="Total" value={verifications.counts?.total || 0} icon={<Users className="h-4 w-4" />} />
+                <StatCard label="Pending" value={verifications.counts?.pending || 0} icon={<ClipboardList className="h-4 w-4" />} accent="amber" />
+                <StatCard label="Under Review" value={verifications.counts?.under_review || 0} icon={<ClipboardCheck className="h-4 w-4" />} />
+                <StatCard label="Info Needed" value={verifications.counts?.additional_info || 0} icon={<ClipboardCheck className="h-4 w-4" />} />
+                <StatCard label="Verified" value={verifications.counts?.verified || 0} icon={<CheckCircle2 className="h-4 w-4" />} />
+                <StatCard label="Rejected" value={verifications.counts?.rejected || 0} icon={<X className="h-4 w-4" />} />
+              </div>
+
+              {(verifications.applications || []).length === 0 ? (
+                <EmptyState icon={<CheckCircle2 className="h-6 w-6" />} title="No farmer verification applications yet" description="When farmers register under your FPO, their applications arrive here automatically." />
+              ) : (
+                (verifications.applications || []).map((app: any) => (
+                  <Card key={app.id} className="space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-forest">{app.request_code}</span>
+                          <VerificationBadge status={app.status} role="farmer" />
+                          {app.is_demo_application && <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">DEMO</span>}
+                        </div>
+                        <h3 className="mt-1 text-base font-extrabold">{app.farmer_name}</h3>
+                        <p className="text-xs text-slate-500">
+                          {app.village}{app.mandal ? `, ${app.mandal}` : ''}, {app.district} • Phone: {app.farmer_phone || '—'} • Category: <strong>{String(app.farmer_category).replace(/_/g, ' ')}</strong>
+                        </p>
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                          Crops: <strong>{(app.crops_cultivated || []).join(', ') || 'Not specified'}</strong> • Area: <strong>{app.cultivated_area_acres ?? '—'} acres</strong>
+                        </p>
+                      </div>
+                      <span className="text-[11px] text-slate-500">{app.submitted_at ? new Date(app.submitted_at).toLocaleDateString() : ''}</span>
+                    </div>
+
+                    {(app.documents || []).length > 0 && (
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        {app.documents.map((d: any) => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => openPrivateDocument(d.id, d.original_filename).catch((e) => pushToast(e.message, 'error'))}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sage-light bg-canvas px-2.5 py-1 font-semibold hover:border-forest dark:bg-[#0e1714]"
+                          >
+                            Review {d.document_type} {d.is_demo_document ? '[DEMO]' : ''}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {app.decision_reason && (
+                      <p className="rounded-lg bg-canvas px-3 py-1.5 text-xs text-slate-600 dark:bg-[#0e1714]">
+                        <strong>Decision / Feedback:</strong> {app.decision_reason}
+                      </p>
+                    )}
+
+                    {app.status !== 'VERIFIED' && (
+                      <div className="space-y-2 border-t border-sage-light/60 pt-3 text-xs">
+                        <div className="flex flex-wrap gap-3">
+                          <label className="flex items-center gap-1.5">
+                            <input type="checkbox" checked={verReview.id === app.id ? verReview.docs : true} onChange={(e) => setVerReview({ ...verReview, id: app.id, docs: e.target.checked })} className="accent-forest" />
+                            Docs Reviewed
+                          </label>
+                          <label className="flex items-center gap-1.5">
+                            <input type="checkbox" checked={verReview.id === app.id ? verReview.farming : true} onChange={(e) => setVerReview({ ...verReview, id: app.id, farming: e.target.checked })} className="accent-forest" />
+                            Farming Activity Confirmed
+                          </label>
+                          <label className="flex items-center gap-1.5">
+                            <input type="checkbox" checked={verReview.id === app.id ? verReview.member : true} onChange={(e) => setVerReview({ ...verReview, id: app.id, member: e.target.checked })} className="accent-forest" />
+                            FPO Member Confirmed
+                          </label>
+                          <label className="flex items-center gap-1.5">
+                            <input type="checkbox" checked={verReview.id === app.id ? verReview.field : false} onChange={(e) => setVerReview({ ...verReview, id: app.id, field: e.target.checked })} className="accent-forest" />
+                            Physical Field Check Done
+                          </label>
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <input
+                            placeholder="Reason (required for Reject / Request Info)"
+                            value={verReview.id === app.id ? verReview.reason : ''}
+                            onChange={(e) => setVerReview({ ...verReview, id: app.id, reason: e.target.value })}
+                            className="rounded-lg border border-sage-light px-2.5 py-1.5 dark:bg-[#0e1714]"
+                          />
+                          <input
+                            placeholder="Officer review notes (optional)"
+                            value={verReview.id === app.id ? verReview.notes : ''}
+                            onChange={(e) => setVerReview({ ...verReview, id: app.id, notes: e.target.value })}
+                            className="rounded-lg border border-sage-light px-2.5 py-1.5 dark:bg-[#0e1714]"
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" onClick={() => reviewFarmerApp(app.id, 'approve')}>
+                            <Check className="h-3.5 w-3.5" /> Approve Farmer
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => reviewFarmerApp(app.id, 'under_review')}>
+                            Mark Under Review
+                          </Button>
+                          <Button size="sm" variant="secondary" onClick={() => reviewFarmerApp(app.id, 'request_info')}>
+                            Request Additional Info
+                          </Button>
+                          <Button size="sm" variant="danger" onClick={() => reviewFarmerApp(app.id, 'reject')}>
+                            <X className="h-3.5 w-3.5" /> Reject Farmer
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </Card>
+                ))
+              )}
             </div>
           )}
 

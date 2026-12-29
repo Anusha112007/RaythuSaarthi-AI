@@ -75,13 +75,6 @@ def _migrate_voice_session_columns() -> None:
             ("seller_type", "ALTER TABLE conference_rooms ADD COLUMN seller_type VARCHAR(20) DEFAULT 'FARMER'"),
             ("fpo_id", "ALTER TABLE conference_rooms ADD COLUMN fpo_id VARCHAR(36)"),
         ],
-        "buyers": [
-            ("profile_completed", "ALTER TABLE buyers ADD COLUMN profile_completed BOOLEAN DEFAULT 0"),
-            ("procurement_area", "ALTER TABLE buyers ADD COLUMN procurement_area VARCHAR(200) DEFAULT ''"),
-            ("quality_requirement", "ALTER TABLE buyers ADD COLUMN quality_requirement VARCHAR(200) DEFAULT 'Standard physical quality check'"),
-            ("transport_preference", "ALTER TABLE buyers ADD COLUMN transport_preference VARCHAR(80) DEFAULT 'buyer_pickup'"),
-            ("payment_preference", "ALTER TABLE buyers ADD COLUMN payment_preference VARCHAR(80) DEFAULT 'Bank Transfer / NEFT'"),
-        ],
         "buyer_preferences": [
             ("crop_slug", "ALTER TABLE buyer_preferences ADD COLUMN crop_slug VARCHAR(60) DEFAULT ''"),
             ("crop_subtype", "ALTER TABLE buyer_preferences ADD COLUMN crop_subtype VARCHAR(40) DEFAULT 'any'"),
@@ -96,6 +89,33 @@ def _migrate_voice_session_columns() -> None:
             ("crop_subtype", "ALTER TABLE crop_lots ADD COLUMN crop_subtype VARCHAR(40) DEFAULT 'any'"),
             ("allow_partial", "ALTER TABLE crop_lots ADD COLUMN allow_partial BOOLEAN DEFAULT 0"),
             ("transport_preference", "ALTER TABLE crop_lots ADD COLUMN transport_preference VARCHAR(80) DEFAULT 'buyer_pickup'"),
+        ],
+        "fpo_coordinators": [
+            ("verification_permission", "ALTER TABLE fpo_coordinators ADD COLUMN verification_permission BOOLEAN DEFAULT 1"),
+            ("member_mgmt_permission", "ALTER TABLE fpo_coordinators ADD COLUMN member_mgmt_permission BOOLEAN DEFAULT 1"),
+            ("inventory_permission", "ALTER TABLE fpo_coordinators ADD COLUMN inventory_permission BOOLEAN DEFAULT 1"),
+            ("negotiation_permission", "ALTER TABLE fpo_coordinators ADD COLUMN negotiation_permission BOOLEAN DEFAULT 1"),
+        ],
+        "farmers": [
+            ("farmer_category", "ALTER TABLE farmers ADD COLUMN farmer_category VARCHAR(40) DEFAULT 'owner_cultivator'"),
+            ("crops_cultivated", "ALTER TABLE farmers ADD COLUMN crops_cultivated JSON DEFAULT '[]'"),
+            ("verification_status", "ALTER TABLE farmers ADD COLUMN verification_status VARCHAR(40) DEFAULT 'NOT_SUBMITTED'"),
+            ("verified_by_id", "ALTER TABLE farmers ADD COLUMN verified_by_id VARCHAR(36)"),
+            ("verified_at", "ALTER TABLE farmers ADD COLUMN verified_at DATETIME"),
+            ("verification_notes", "ALTER TABLE farmers ADD COLUMN verification_notes TEXT DEFAULT ''"),
+        ],
+        "buyers": [
+            ("profile_completed", "ALTER TABLE buyers ADD COLUMN profile_completed BOOLEAN DEFAULT 0"),
+            ("procurement_area", "ALTER TABLE buyers ADD COLUMN procurement_area VARCHAR(200) DEFAULT ''"),
+            ("quality_requirement", "ALTER TABLE buyers ADD COLUMN quality_requirement VARCHAR(200) DEFAULT 'Standard physical quality check'"),
+            ("transport_preference", "ALTER TABLE buyers ADD COLUMN transport_preference VARCHAR(80) DEFAULT 'buyer_pickup'"),
+            ("payment_preference", "ALTER TABLE buyers ADD COLUMN payment_preference VARCHAR(80) DEFAULT 'Bank Transfer / NEFT'"),
+            ("legal_business_name", "ALTER TABLE buyers ADD COLUMN legal_business_name VARCHAR(200) DEFAULT ''"),
+            ("business_category", "ALTER TABLE buyers ADD COLUMN business_category VARCHAR(60) DEFAULT 'gst_registered_commercial'"),
+            ("business_address", "ALTER TABLE buyers ADD COLUMN business_address TEXT DEFAULT ''"),
+            ("verified_by_id", "ALTER TABLE buyers ADD COLUMN verified_by_id VARCHAR(36)"),
+            ("verified_at", "ALTER TABLE buyers ADD COLUMN verified_at DATETIME"),
+            ("verification_notes", "ALTER TABLE buyers ADD COLUMN verification_notes TEXT DEFAULT ''"),
         ],
     }
 

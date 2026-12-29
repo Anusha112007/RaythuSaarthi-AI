@@ -77,7 +77,7 @@ def list_auctions(
     if role == "farmer" and profile.farmer:
         q = q.where(Auction.farmer_id == profile.farmer.id)
     elif role == "buyer":
-        if not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved"):
+        if not profile.buyer or (settings.require_buyer_verification and (profile.buyer.verification_status or "").upper() != "VERIFIED"):
             return []
         from app.models import Proposal
         bid_id_buyer = profile.buyer.id
@@ -169,7 +169,7 @@ def get_auction(auction_id: str, profile: Profile = Depends(get_current_profile)
     role = profile.role.name
     if role == "farmer" and (not profile.farmer or auction.farmer_id != profile.farmer.id):
         raise HTTPException(status_code=403, detail="Access denied.")
-    if role == "buyer" and (not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved")):
+    if role == "buyer" and (not profile.buyer or (settings.require_buyer_verification and (profile.buyer.verification_status or "").upper() != "VERIFIED")):
         raise HTTPException(status_code=403, detail="Only verified buyers can view auction details.")
 
     expire_stale_bids(db, auction)
@@ -195,6 +195,9 @@ async def match_buyers_endpoint(
     auction = db.get(Auction, auction_id)
     if not auction:
         raise HTTPException(status_code=404, detail="Auction not found.")
+    if profile.role.name == "farmer":
+        from app.api.routes_verification import ensure_farmer_verified_or_403
+        ensure_farmer_verified_or_403(profile.farmer, "match buyers and invite bids")
     if profile.role.name == "farmer" and (not profile.farmer or auction.farmer_id != profile.farmer.id):
         raise HTTPException(status_code=403, detail="Access denied.")
     invited = invite_matched_buyers(db, auction)
@@ -267,8 +270,8 @@ async def submit_bid(
     db: Session = Depends(get_db),
 ):
     buyer = profile.buyer
-    if not buyer or (settings.require_buyer_verification and buyer.verification_status != "approved"):
-        raise HTTPException(status_code=403, detail="Only admin-approved buyers can submit bids.")
+    if not buyer or (settings.require_buyer_verification and (buyer.verification_status or "").upper() != "VERIFIED"):
+        raise HTTPException(status_code=403, detail="Only verified buyers can submit bids.")
 
     idem_key = payload.idempotency_key or x_idempotency_key
     if idem_key:
@@ -279,6 +282,9 @@ async def submit_bid(
     auction = db.get(Auction, auction_id)
     if not auction:
         raise HTTPException(status_code=404, detail="Auction not found.")
+
+    from app.api.routes_verification import ensure_buyer_verified_or_403
+    ensure_buyer_verified_or_403(buyer, "submit bids")
 
     now = utc_now()
     if auction.status not in ("OPEN", "COLLECTING_BIDS", "COUNTER_BIDDING", "AWAITING_FARMER_SELECTION"):
@@ -430,6 +436,8 @@ async def update_bid(
         raise HTTPException(status_code=404, detail="Bid not found.")
     if not profile.buyer or bid.buyer_id != profile.buyer.id:
         raise HTTPException(status_code=403, detail="Unauthorized to modify another buyer's bid.")
+    from app.api.routes_verification import ensure_buyer_verified_or_403
+    ensure_buyer_verified_or_403(profile.buyer, "update bids")
     if bid.status != "active":
         raise HTTPException(status_code=409, detail=f"Only active bids can be updated (current: {bid.status}).")
     if bid.auction.status not in ("OPEN", "COLLECTING_BIDS", "COUNTER_BIDDING", "AWAITING_FARMER_SELECTION"):
@@ -534,6 +542,9 @@ async def select_bid(
     auction = db.get(Auction, auction_id)
     if not auction:
         raise HTTPException(status_code=404, detail="Auction not found.")
+    if profile.role.name == "farmer":
+        from app.api.routes_verification import ensure_farmer_verified_or_403
+        ensure_farmer_verified_or_403(profile.farmer, "select a winning bid and create a deal")
     if profile.role.name == "farmer" and (not profile.farmer or auction.farmer_id != profile.farmer.id):
         raise HTTPException(status_code=403, detail="Only the owning farmer can select a winning bid.")
     deal = select_winning_bid_atomic(

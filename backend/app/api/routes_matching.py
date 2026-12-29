@@ -464,8 +464,11 @@ async def send_crop_proposals(
     lot = db.get(CropLot, payload.lot_id)
     if not lot:
         raise HTTPException(status_code=404, detail="Crop listing not found.")
-    if profile.role.name == "farmer" and profile.farmer and lot.farmer_id != profile.farmer.id:
-        raise HTTPException(status_code=403, detail="You can only send proposals for your own crop listings.")
+    if profile.role.name == "farmer":
+        from app.api.routes_verification import ensure_farmer_verified_or_403
+        ensure_farmer_verified_or_403(profile.farmer, "send crop proposals")
+        if profile.farmer and lot.farmer_id != profile.farmer.id:
+            raise HTTPException(status_code=403, detail="You can only send proposals for your own crop listings.")
 
     auction, props = deliver_proposals_to_buyers(
         db,

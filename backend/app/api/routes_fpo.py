@@ -383,6 +383,8 @@ async def submit_crop_contribution(
     farmer: Farmer | None = None
     fpo: FPOCoordinator | None = None
     if role == "farmer" and profile.farmer:
+        from app.api.routes_verification import ensure_farmer_verified_or_403
+        ensure_farmer_verified_or_403(profile.farmer, "contribute crops to an FPO collective lot")
         farmer = profile.farmer
         target_fpo_id = payload.fpo_id or farmer.coordinator_id
         fpo = db.get(FPOCoordinator, target_fpo_id) if target_fpo_id else None

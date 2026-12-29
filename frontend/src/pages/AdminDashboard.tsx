@@ -22,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
+import { openPrivateDocument, VerificationBadge } from '../components/VerificationBadge';
 import { Button, Card, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, downloadPdfWithAuth, formatINR, formatKg } from '../services/api';
@@ -33,6 +34,8 @@ export const AdminDashboard: React.FC = () => {
   const [analytics, setAnalytics] = useState<any>(null);
   const [farmers, setFarmers] = useState<any[]>([]);
   const [buyers, setBuyers] = useState<BuyerRecord[]>([]);
+  const [buyerVerifs, setBuyerVerifs] = useState<{ counts: any; official_gst_api_configured: boolean; applications: any[] }>({ counts: {}, official_gst_api_configured: false, applications: [] });
+  const [verNotes, setVerNotes] = useState<Record<string, string>>({});
   const [auctions, setAuctions] = useState<Auction[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [calls, setCalls] = useState<any[]>([]);
@@ -42,10 +45,11 @@ export const AdminDashboard: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     try {
-      const [an, f, b, a, d, c, cm, au] = await Promise.all([
+      const [an, f, b, bv, a, d, c, cm, au] = await Promise.all([
         apiFetch('/api/admin/analytics'),
         apiFetch('/api/farmers'),
         apiFetch('/api/buyers'),
+        apiFetch('/api/admin/verifications/buyers').catch(() => ({ counts: {}, official_gst_api_configured: false, applications: [] })),
         apiFetch('/api/auctions'),
         apiFetch('/api/deals'),
         apiFetch('/api/admin/calls'),
@@ -55,6 +59,7 @@ export const AdminDashboard: React.FC = () => {
       setAnalytics(an);
       setFarmers(f);
       setBuyers(b);
+      setBuyerVerifs(bv || { counts: {}, official_gst_api_configured: false, applications: [] });
       setAuctions(a);
       setDeals(d);
       setCalls(c);
@@ -71,13 +76,42 @@ export const AdminDashboard: React.FC = () => {
     loadAll();
   }, [loadAll, lastWsEvent?.ts]);
 
-  const reviewBuyer = async (buyerId: string, status: 'approved' | 'rejected') => {
+  const reviewBuyerApp = async (reqId: string, action: 'under_review' | 'request_info' | 'approve' | 'reject' | 'suspend') => {
+    const reason = (verNotes[reqId] || '').trim();
+    if (['reject', 'request_info', 'suspend'].includes(action) && !reason) {
+      pushToast('Enter a reason before rejecting, suspending, or requesting additional info.', 'error');
+      return;
+    }
     try {
-      await apiFetch(`/api/admin/buyers/${buyerId}/verify`, {
+      await apiFetch(`/api/admin/verifications/buyers/${reqId}/review`, {
         method: 'POST',
-        body: JSON.stringify({ status, review_notes: `Reviewed by admin (${status})` }),
+        body: JSON.stringify({
+          action,
+          certificate_reviewed: action === 'approve',
+          business_name_match: action === 'approve',
+          reason,
+          notes: reason,
+        }),
       });
-      pushToast(`Buyer ${status}.`, 'success');
+      pushToast(`Buyer verification marked ${action.replace('_', ' ')}.`, 'success');
+      await loadAll();
+    } catch (e: any) {
+      pushToast(e.message, 'error');
+    }
+  };
+
+  const recordGstCheck = async (reqId: string, method: 'manual_gst_portal' | 'demo_not_official') => {
+    try {
+      await apiFetch(`/api/admin/verifications/buyers/${reqId}/gst-check`, {
+        method: 'POST',
+        body: JSON.stringify({
+          method,
+          observed_status: method === 'demo_not_official' ? 'DEMO_NOT_OFFICIALLY_CHECKED' : 'ACTIVE',
+          business_name_match: true,
+          notes: verNotes[reqId] || (method === 'demo_not_official' ? 'Demo review only — not an official GST check.' : 'Checked via official GST taxpayer search portal.'),
+        }),
+      });
+      pushToast(method === 'demo_not_official' ? 'Recorded demo check (NOT official GST check).' : 'Recorded manual official GST check!', 'success');
       await loadAll();
     } catch (e: any) {
       pushToast(e.message, 'error');
@@ -121,7 +155,7 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const pendingVerifications = buyers.filter((b) => b.verification_status === 'pending').length;
+  const pendingVerifications = Number(buyerVerifs.counts?.pending || 0) + buyers.filter((b) => b.verification_status === 'pending').length;
 
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-4 w-4" /> },
@@ -191,23 +225,75 @@ export const AdminDashboard: React.FC = () => {
 
           {tab === 'verifications' && (
             <div className="space-y-4">
-              {buyers.map((b) => (
-                <Card key={b.id} className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold">{b.business_name}</span>
-                      <StatusBadge status={b.verification_status} />
+              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                <StatCard label="Total Buyers" value={buyerVerifs.counts?.total || buyers.length} icon={<Users className="h-4 w-4" />} />
+                <StatCard label="Pending" value={buyerVerifs.counts?.pending || 0} icon={<BadgeCheck className="h-4 w-4" />} accent="amber" />
+                <StatCard label="Under Review" value={buyerVerifs.counts?.under_review || 0} icon={<BadgeCheck className="h-4 w-4" />} />
+                <StatCard label="Verified" value={buyerVerifs.counts?.verified || 0} icon={<BadgeCheck className="h-4 w-4" />} />
+                <StatCard label="Rejected" value={buyerVerifs.counts?.rejected || 0} icon={<ShieldAlert className="h-4 w-4" />} />
+                <StatCard label="Suspended" value={buyerVerifs.counts?.suspended || 0} icon={<ShieldAlert className="h-4 w-4" />} />
+              </div>
+
+              {!buyerVerifs.official_gst_api_configured && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <strong>Official GST API not configured:</strong> Use manual verification via the official GST taxpayer search portal before approving real commercial buyers. Format/checksum validation alone is never treated as official verification.
+                </p>
+              )}
+
+              {(buyerVerifs.applications || []).map((app: any) => (
+                <Card key={app.id} className="space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-forest">{app.request_code}</span>
+                        <VerificationBadge status={app.status} role="buyer" />
+                        {app.is_demo_application && <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">DEMO GST</span>}
+                      </div>
+                      <h3 className="mt-1 text-base font-extrabold">{app.business_name}</h3>
+                      <p className="text-xs text-slate-500">
+                        {app.buyer_name} • {app.city}, {app.district} • Legal: <strong>{app.legal_business_name || '—'}</strong>
+                      </p>
+                      <p className="mt-0.5 text-xs">
+                        GSTIN: <strong className="font-mono">{app.gstin}</strong> • Format: <strong>{app.gstin_format_valid ? 'Valid' : 'Invalid'}</strong> • Checksum: <strong>{app.gstin_checksum_valid ? 'Valid' : 'Invalid'}</strong> • Official Check: <strong>{app.official_gst_status}</strong>
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500">
-                      {b.city}, {b.district} • GST: {b.gst_number || '—'} • License: {b.mandi_license || '—'} • Opt-In: {b.call_opt_in ? 'Yes' : 'No'} • Reliability: {b.reliability_score}/100
-                    </p>
                   </div>
-                  {b.verification_status === 'pending' && (
-                    <div className="flex gap-2">
-                      <Button size="sm" onClick={() => reviewBuyer(b.id, 'approved')}>Approve</Button>
-                      <Button size="sm" variant="danger" onClick={() => reviewBuyer(b.id, 'rejected')}>Reject</Button>
+
+                  {(app.documents || []).length > 0 && (
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {app.documents.map((d: any) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => openPrivateDocument(d.id, d.original_filename).catch((e) => pushToast(e.message, 'error'))}
+                          className="inline-flex items-center gap-1 rounded-lg border border-sage-light bg-canvas px-2.5 py-1 font-semibold hover:border-forest dark:bg-[#0e1714]"
+                        >
+                          Review {d.document_type} {d.is_demo_document ? '[DEMO]' : ''}
+                        </button>
+                      ))}
                     </div>
                   )}
+
+                  <div className="space-y-2 border-t border-sage-light/60 pt-3 text-xs">
+                    <input
+                      placeholder="Review reason / notes (required for Reject, Suspend, or Request Info)"
+                      value={verNotes[app.id] || ''}
+                      onChange={(e) => setVerNotes({ ...verNotes, [app.id]: e.target.value })}
+                      className="w-full rounded-lg border border-sage-light px-3 py-1.5 dark:bg-[#0e1714]"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" onClick={() => recordGstCheck(app.id, 'manual_gst_portal')}>
+                        Record Manual GST Check
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => recordGstCheck(app.id, 'demo_not_official')}>
+                        Record Demo Check (Not Official)
+                      </Button>
+                      <Button size="sm" onClick={() => reviewBuyerApp(app.id, 'approve')}>Approve Buyer</Button>
+                      <Button size="sm" variant="secondary" onClick={() => reviewBuyerApp(app.id, 'request_info')}>Request Info</Button>
+                      <Button size="sm" variant="danger" onClick={() => reviewBuyerApp(app.id, 'reject')}>Reject</Button>
+                      <Button size="sm" variant="danger" onClick={() => reviewBuyerApp(app.id, 'suspend')}>Suspend</Button>
+                    </div>
+                  </div>
                 </Card>
               ))}
             </div>

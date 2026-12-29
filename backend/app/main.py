@@ -19,6 +19,7 @@ from app.api.routes_conference import router as conference_router
 from app.api.routes_fpo import router as fpo_router
 from app.api.routes_matching import router as matching_router
 from app.api.routes_platform import router as platform_router
+from app.api.routes_verification import router as verification_router
 from app.api.routes_voice import router as voice_router
 from app.config import settings
 from app.database import engine, init_db
@@ -110,6 +111,7 @@ app.include_router(conference_router)
 app.include_router(fpo_router)
 app.include_router(matching_router)
 app.include_router(platform_router)
+app.include_router(verification_router)
 app.include_router(voice_router)
 
 

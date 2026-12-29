@@ -99,7 +99,7 @@ def match_buyers_for_lot(
     if not settings.include_demo_buyers_in_matching:
         query = query.where(Profile.is_demo.is_(False))
     if settings.require_buyer_verification:
-        query = query.where(Buyer.verification_status == "approved")
+        query = query.where(Buyer.verification_status == "VERIFIED")
     if require_opt_in:
         query = query.where(Buyer.call_opt_in.is_(True))
 

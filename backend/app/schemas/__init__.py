@@ -19,13 +19,22 @@ class RegisterRequest(BaseModel):
     preferred_language: Literal["te", "en", "hi", "ta", "kn"] = "te"
     # Optional role-specific fields
     village: str = "Tenali"
+    mandal: str = ""
     district: str = "Guntur"
     state: str = "Andhra Pradesh"
     business_name: str | None = None
+    legal_business_name: str | None = None
     business_type: str = "Trader"
+    business_category: Literal["gst_registered_commercial", "processor", "exporter", "other"] = "gst_registered_commercial"
+    business_address: str | None = None
     gst_number: str | None = None
     fpo_name: str | None = None
     coordinator_id: str | None = None
+    farmer_category: Literal["owner_cultivator", "tenant_farmer", "sharecropper", "other"] = "owner_cultivator"
+    crops_cultivated: list[str] | None = None
+    land_area_acres: Decimal | None = Field(default=None, gt=0)
+    farming_location: str | None = None
+    is_demo_application: bool = False
     consent_granted: bool = True
     # Optional buyer purchasing profile collected at registration time
     preferred_crop: str | None = None

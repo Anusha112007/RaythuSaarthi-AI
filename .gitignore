@@ -17,6 +17,7 @@ venv/
 *.db
 *.sqlite3
 backend/uploads/
+backend/private_uploads/
 
 # Node / Frontend
 node_modules/

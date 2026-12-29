@@ -87,28 +87,56 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     db.flush()
 
     if payload.role == "farmer":
+        from app.api.routes_verification import create_or_update_farmer_verification_request
         linked_coord_id = None
         if payload.coordinator_id:
             coord = db.get(FPOCoordinator, payload.coordinator_id)
             if coord:
                 linked_coord_id = coord.id
-        db.add(Farmer(
+        farmer_obj = Farmer(
             profile_id=profile.id,
             coordinator_id=linked_coord_id,
             village=payload.village,
+            mandal=payload.mandal,
             district=payload.district,
             state=payload.state,
-            default_pickup_location=f"{payload.village}, {payload.district}",
+            default_pickup_location=payload.farming_location or f"{payload.village}, {payload.district}",
+            land_area_acres=payload.land_area_acres,
+            farmer_category=payload.farmer_category or "owner_cultivator",
+            crops_cultivated=[c.strip() for c in (payload.crops_cultivated or []) if c and c.strip()],
+            verification_status="NOT_SUBMITTED",
             consent_status=payload.consent_granted,
-        ))
+        )
+        db.add(farmer_obj)
+        db.flush()
+        # Automatically submit verification application to the selected FPO officer — NEVER auto-verify!
+        if linked_coord_id:
+            create_or_update_farmer_verification_request(
+                db,
+                farmer_obj,
+                fpo_id=linked_coord_id,
+                farmer_category=farmer_obj.farmer_category,
+                crops_cultivated=farmer_obj.crops_cultivated,
+                cultivated_area_acres=payload.land_area_acres,
+                farming_location=payload.farming_location or f"{payload.village}, {payload.mandal}, {payload.district}".strip(" ,"),
+                is_demo_application=bool(payload.is_demo_application),
+                actor=profile,
+            )
     elif payload.role == "buyer":
         from app.services.matching_engine import normalize_crop_canonical
+        from app.api.routes_verification import create_or_update_buyer_verification_request
+        from app.services.gst_validator import normalize_gstin
         has_pref = bool(payload.preferred_crop and payload.preferred_crop.strip())
+        clean_gst = normalize_gstin(payload.gst_number)
+        # Registration NEVER automatically verifies a buyer!
         buyer = Buyer(
             profile_id=profile.id,
             business_name=payload.business_name or f"{payload.full_name.strip()} Traders",
+            legal_business_name=(payload.legal_business_name or payload.business_name or f"{payload.full_name.strip()} Traders").strip(),
             business_type=payload.business_type,
-            gst_number=payload.gst_number,
+            business_category=payload.business_category or "gst_registered_commercial",
+            business_address=(payload.business_address or f"{payload.village}, {payload.district}, {payload.state}").strip(),
+            gst_number=clean_gst or None,
             city=payload.village,
             district=payload.district,
             state=payload.state,
@@ -116,13 +144,24 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             quality_requirement=payload.quality_requirement or "Standard physical quality check",
             transport_preference=payload.transport_preference or "buyer_pickup",
             payment_preference=payload.payment_preference or "Bank Transfer / NEFT",
-            verification_status="pending" if settings.require_buyer_verification else "approved",
+            verification_status="NOT_SUBMITTED",
             call_opt_in=bool(payload.call_opt_in),
             is_available=bool(payload.is_available),
             profile_completed=has_pref,
         )
         db.add(buyer)
         db.flush()
+        if clean_gst:
+            create_or_update_buyer_verification_request(
+                db,
+                buyer,
+                gstin=clean_gst,
+                legal_business_name=buyer.legal_business_name,
+                business_address=buyer.business_address,
+                business_category=buyer.business_category,
+                is_demo_application=bool(payload.is_demo_application),
+                actor=profile,
+            )
         if has_pref:
             canon = normalize_crop_canonical(
                 crop_name=payload.preferred_crop,
@@ -146,12 +185,28 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
                 transport_preference=payload.transport_preference or "",
             ))
     elif payload.role == "fpo_coordinator":
-        db.add(FPOCoordinator(
+        from app.models import FPOOfficer
+        coord = FPOCoordinator(
             profile_id=profile.id,
             fpo_name=payload.fpo_name or f"{payload.full_name.strip()} FPO",
             district=payload.district,
             state=payload.state,
             assigned_villages=[payload.village],
+            verification_permission=True,
+            member_mgmt_permission=True,
+            inventory_permission=True,
+            negotiation_permission=True,
+        )
+        db.add(coord)
+        db.flush()
+        db.add(FPOOfficer(
+            fpo_id=coord.id,
+            profile_id=profile.id,
+            can_manage_members=True,
+            can_verify_farmers=True,
+            can_manage_inventory=True,
+            can_negotiate=True,
+            is_active=True,
         ))
 
     db.add(ConsentRecord(
@@ -329,7 +384,7 @@ def list_buyers(
     if verification_status:
         q = q.where(Buyer.verification_status == verification_status)
     elif profile.role.name != "admin" and settings.require_buyer_verification:
-        q = q.where(Buyer.verification_status == "approved")
+        q = q.where(Buyer.verification_status == "VERIFIED")
     rows = db.scalars(q.order_by(Buyer.reliability_score.desc(), Buyer.business_name)).all()
     is_admin = profile.role.name == "admin"
     return [serialize_buyer(b, include_private=is_admin) for b in rows]
@@ -476,7 +531,7 @@ def list_lots(
     elif role == "fpo_coordinator" and profile.coordinator:
         q = q.where(CropLot.coordinator_id == profile.coordinator.id)
     elif role == "buyer":
-        if not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved"):
+        if not profile.buyer or (settings.require_buyer_verification and (profile.buyer.verification_status or "").upper() != "VERIFIED"):
             return []
         from app.models import Auction, AuctionParticipant, Proposal
         b_id = profile.buyer.id
@@ -563,7 +618,7 @@ def get_lot(lot_id: str, profile: Profile = Depends(get_current_profile), db: Se
     role = profile.role.name
     if role == "farmer" and (not profile.farmer or lot.farmer_id != profile.farmer.id):
         raise HTTPException(status_code=403, detail="Access denied.")
-    if role == "buyer" and (not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved") or lot.status not in ("confirmed", "in_auction")):
+    if role == "buyer" and (not profile.buyer or (settings.require_buyer_verification and (profile.buyer.verification_status or "").upper() != "VERIFIED") or lot.status not in ("confirmed", "in_auction")):
         raise HTTPException(status_code=403, detail="Open listing access required for buyers.")
     return serialize_lot(lot, include_farmer_contact=(role == "admin"))
 
