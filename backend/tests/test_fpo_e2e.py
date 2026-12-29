@@ -282,6 +282,15 @@ def test_complete_fpo_to_buyer_collective_workflow():
         acc_res2 = client.post(f"/api/call-requests/{cr_id}/respond", json={"action": "accept"}, headers=_auth_header(buyer_tok))
         assert acc_res2.json()["conference"]["id"] == conf_id
 
+        # 12b. STRICT ISOLATION: Member farmer (even Farmer A whose farmer_id backs the bulk_lot)
+        # must NEVER see, respond to, join, or fetch token for the FPO ↔ Buyer conference!
+        fa_tok = farmers[0]["token"]
+        assert client.get("/api/call-requests", headers=_auth_header(fa_tok)).json()["call_requests"] == []
+        assert client.get("/api/conferences", headers=_auth_header(fa_tok)).json()["conferences"] == []
+        assert client.get(f"/api/conferences/{conf_id}", headers=_auth_header(fa_tok)).status_code == 403
+        assert client.post(f"/api/conferences/{conf_id}/token", json={"role": "farmer"}, headers=_auth_header(fa_tok)).status_code == 403
+        assert client.post(f"/api/call-requests/{cr_id}/respond", json={"action": "accept"}, headers=_auth_header(fa_tok)).status_code == 403
+
         # 13. Confirm FPO first at ₹170/kg, then negotiate to ₹172/kg -> prior confirmation MUST reset!
         c1 = client.post(f"/api/conferences/{conf_id}/confirm", json={
             "party": "farmer",

@@ -566,7 +566,14 @@ def list_deals(profile: Profile = Depends(get_current_profile), db: Session = De
     elif role == "fpo_coordinator" and profile.coordinator:
         q = q.join(CropLot).where(CropLot.coordinator_id == profile.coordinator.id)
     rows = db.scalars(q.order_by(Deal.created_at.desc())).all()
-    return [serialize_deal(d, include_contacts=(role == "admin")) for d in rows]
+    from app.models import CollectivePool
+    out = []
+    for d in rows:
+        item = serialize_deal(d, include_contacts=(role == "admin"))
+        is_fpo = bool(db.scalar(select(CollectivePool.id).where(CollectivePool.bulk_lot_id == d.lot_id)))
+        item["seller_type"] = "FPO" if is_fpo else "FARMER"
+        out.append(item)
+    return out
 
 
 @router.get("/deals/verify/{token_code}")

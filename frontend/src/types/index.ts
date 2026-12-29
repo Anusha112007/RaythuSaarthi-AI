@@ -177,6 +177,7 @@ export interface Deal {
   lot_id: string;
   bid_id: string;
   status: string;
+  seller_type?: 'FARMER' | 'FPO';
   farmer_name: string;
   farmer_location: string;
   buyer_name: string;

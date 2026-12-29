@@ -490,13 +490,56 @@ def _resolve_conference(db: Session, id_or_code: str) -> ConferenceRoom | None:
     return room
 
 
-def _check_access(room: ConferenceRoom, actor: Profile | None, allow_demo: bool = True) -> None:
+def _is_fpo_call_request(db: Session | None, cr: CallRequest) -> bool:
+    if (getattr(cr, "seller_type", "FARMER") or "FARMER") == "FPO":
+        return True
+    if getattr(cr, "fpo_id", None):
+        return True
+    if cr.initiated_by_role == "fpo":
+        return True
+    if db and cr.lot_id:
+        if db.scalar(select(CollectivePool.id).where(CollectivePool.bulk_lot_id == cr.lot_id)):
+            return True
+    return False
+
+
+def _is_fpo_room(db: Session | None, room: ConferenceRoom) -> bool:
+    if (getattr(room, "seller_type", "FARMER") or "FARMER") == "FPO":
+        return True
+    if getattr(room, "fpo_id", None):
+        return True
+    if db and room.lot_id:
+        if db.scalar(select(CollectivePool.id).where(CollectivePool.bulk_lot_id == room.lot_id)):
+            return True
+    return False
+
+
+def _check_access(room: ConferenceRoom, actor: Profile | None, allow_demo: bool = True, db: Session | None = None) -> None:
+    is_fpo = _is_fpo_room(db, room)
     if actor is None:
         if allow_demo and room.conference_mode == "single_laptop_demo":
             return
         return  # Conference links are shared across tabs for hackathon testing; strict auth enforced on real-mode confirmations
     role = actor.role.name if actor.role else ""
-    if role in ("admin", "fpo_coordinator"):
+    if role == "admin":
+        return
+    if is_fpo:
+        # FPO ↔ Buyer conference ONLY: member farmers must NEVER connect to or access this call!
+        if role == "farmer":
+            raise HTTPException(
+                status_code=403,
+                detail="This conference call is strictly between the FPO Representative and the Buyer. Member farmers are not connected to FPO calls.",
+            )
+        if role == "fpo_coordinator":
+            if room.fpo_id and actor.coordinator and actor.coordinator.id != room.fpo_id:
+                raise HTTPException(status_code=403, detail="You are not the FPO Representative for this conference room.")
+            return
+        if role == "buyer" and actor.buyer and actor.buyer.id == room.buyer_id:
+            return
+        if room.conference_mode == "single_laptop_demo" and role != "farmer":
+            return
+        raise HTTPException(status_code=403, detail="You are not a participant in this FPO conference room.")
+    if role == "fpo_coordinator":
         return
     if role == "farmer" and actor.farmer and actor.farmer.id == room.farmer_id:
         return
@@ -930,12 +973,20 @@ def list_call_requests(
     if actor:
         role = actor.role.name if actor.role else ""
         if role == "farmer" and actor.farmer:
-            q = q.where(CallRequest.farmer_id == actor.farmer.id)
+            # Exclude ALL FPO collective call requests — member farmers must NEVER receive FPO calls!
+            q = q.where(
+                CallRequest.farmer_id == actor.farmer.id,
+                or_(CallRequest.seller_type.is_(None), CallRequest.seller_type != "FPO"),
+                CallRequest.fpo_id.is_(None),
+                CallRequest.initiated_by_role != "fpo",
+            )
         elif role == "buyer" and actor.buyer:
             q = q.where(CallRequest.buyer_id == actor.buyer.id)
         elif role == "fpo_coordinator" and actor.coordinator:
             q = q.where(CallRequest.fpo_id == actor.coordinator.id)
     rows = db.scalars(q.limit(60)).all()
+    if actor and (actor.role.name if actor.role else "") == "farmer":
+        rows = [r for r in rows if not _is_fpo_call_request(db, r)]
     return {"call_requests": [_serialize_call_request(r, db) for r in rows]}
 
 
@@ -953,11 +1004,12 @@ async def respond_call_request(
         raise HTTPException(status_code=404, detail="Call request not found.")
 
     if actor and actor.role.name not in ("admin",):
-        is_farmer = actor.role.name == "farmer" and actor.farmer and actor.farmer.id == cr.farmer_id
+        is_fpo_req = _is_fpo_call_request(db, cr)
+        is_farmer = (not is_fpo_req) and actor.role.name == "farmer" and actor.farmer and actor.farmer.id == cr.farmer_id
         is_buyer = actor.role.name == "buyer" and actor.buyer and actor.buyer.id == cr.buyer_id
-        is_fpo = actor.role.name == "fpo_coordinator" and actor.coordinator and (cr.fpo_id == actor.coordinator.id or (cr.farmer and cr.farmer.coordinator_id == actor.coordinator.id))
+        is_fpo = actor.role.name == "fpo_coordinator" and actor.coordinator and (cr.fpo_id == actor.coordinator.id or ((not is_fpo_req) and cr.farmer and cr.farmer.coordinator_id == actor.coordinator.id))
         if not (is_farmer or is_buyer or is_fpo):
-            raise HTTPException(status_code=403, detail="Not authorized to respond to this call request.")
+            raise HTTPException(status_code=403, detail="Not authorized to respond to this call request. FPO calls are strictly between the FPO Representative and the Buyer.")
 
     # Idempotent accept: if already accepted with a room, return the SAME unique room!
     if payload.action == "accept":
@@ -988,20 +1040,23 @@ async def respond_call_request(
         cr.conference_id = room.id
         cr.responded_at = utc_now()
         log_audit(db, "call_request.accepted", "call_request", cr.id, actor, {"conference_id": room.id, "created": created})
-        notify_target = cr.farmer.profile_id if cr.initiated_by_role in ("farmer", "fpo") else cr.buyer.profile_id
-        if cr.initiated_by_role == "fpo" and cr.fpo_id:
-            fpo_obj = db.get(FPOCoordinator, cr.fpo_id)
-            if fpo_obj:
-                notify_target = fpo_obj.profile_id
-        notify_user(
-            db,
-            notify_target,
-            title=f"Call Accepted — {room.conference_code}",
-            message="The 3-way AI voice conference room is now ready. Open the conference link to begin.",
-            category="conference",
-            entity_type="conference",
-            entity_id=room.id,
-        )
+        notify_target = cr.buyer.profile_id
+        if cr.initiated_by_role in ("farmer", "fpo"):
+            if _is_fpo_call_request(db, cr) and cr.fpo_id:
+                fpo_obj = db.get(FPOCoordinator, cr.fpo_id)
+                notify_target = fpo_obj.profile_id if fpo_obj else None
+            else:
+                notify_target = cr.farmer.profile_id
+        if notify_target:
+            notify_user(
+                db,
+                notify_target,
+                title=f"Call Accepted — {room.conference_code}",
+                message="The 3-way AI voice conference room is now ready. Open the conference link to begin.",
+                category="conference",
+                entity_type="conference",
+                entity_id=room.id,
+            )
         db.commit()
         db.refresh(cr)
         db.refresh(room)
@@ -1037,12 +1092,19 @@ def list_conferences(
     if actor:
         role = actor.role.name if actor.role else ""
         if role == "farmer" and actor.farmer:
-            q = q.where(ConferenceRoom.farmer_id == actor.farmer.id)
+            # Exclude ALL FPO collective conference rooms — member farmers must NEVER see or join them!
+            q = q.where(
+                ConferenceRoom.farmer_id == actor.farmer.id,
+                or_(ConferenceRoom.seller_type.is_(None), ConferenceRoom.seller_type != "FPO"),
+                ConferenceRoom.fpo_id.is_(None),
+            )
         elif role == "buyer" and actor.buyer:
             q = q.where(ConferenceRoom.buyer_id == actor.buyer.id)
         elif role == "fpo_coordinator" and actor.coordinator:
             q = q.where(ConferenceRoom.fpo_id == actor.coordinator.id)
     rooms = db.scalars(q.limit(40)).all()
+    if actor and (actor.role.name if actor.role else "") == "farmer":
+        rooms = [r for r in rooms if not _is_fpo_room(db, r)]
     return {
         "conferences": [
             {
@@ -1140,7 +1202,7 @@ async def get_conference(
                 await _append_intro_if_empty(room, db)
         else:
             raise HTTPException(status_code=404, detail="Conference room not found.")
-    _check_access(room, actor)
+    _check_access(room, actor, db=db)
     return _serialize_conference(room, db)
 
 
@@ -1171,7 +1233,7 @@ async def conference_livekit_token(
     room = _resolve_conference(db, id_or_code)
     if not room:
         raise HTTPException(status_code=404, detail="Conference room not found.")
-    _check_access(room, actor)
+    _check_access(room, actor, db=db)
     identity = f"{payload.role}-{actor.id if actor else 'guest'}-{room.conference_code.lower()}"
     display = payload.display_name or (actor.full_name if actor else payload.role.replace("_", " ").title())
     tok = mint_livekit_token(
@@ -1370,7 +1432,7 @@ async def post_conference_message(
     room = _resolve_conference(db, id_or_code)
     if not room:
         raise HTTPException(status_code=404, detail="Conference room not found.")
-    _check_access(room, actor)
+    _check_access(room, actor, db=db)
     if room.status == "ended":
         raise HTTPException(status_code=409, detail="This conference has ended. Transcript is read-only.")
     return await _process_human_message(
@@ -1406,7 +1468,7 @@ async def post_conference_audio_turn(
     room = _resolve_conference(db, id_or_code)
     if not room:
         raise HTTPException(status_code=404, detail="Conference room not found.")
-    _check_access(room, actor)
+    _check_access(room, actor, db=db)
     if room.status == "ended":
         raise HTTPException(status_code=409, detail="This conference has ended.")
 
@@ -1472,7 +1534,7 @@ def list_conference_recordings(
     room = _resolve_conference(db, id_or_code)
     if not room:
         raise HTTPException(status_code=404, detail="Conference room not found.")
-    _check_access(room, actor)
+    _check_access(room, actor, db=db)
     msgs = db.scalars(
         select(ConferenceMessage)
         .where(ConferenceMessage.conference_id == room.id)
@@ -1562,7 +1624,7 @@ async def update_conference_terms(
     room = _resolve_conference(db, id_or_code)
     if not room:
         raise HTTPException(status_code=404, detail="Conference room not found.")
-    _check_access(room, actor)
+    _check_access(room, actor, db=db)
     updates = payload.model_dump(exclude={"proposed_by_role", "note"}, exclude_none=True)
     changed, invalidated, new_terms = _apply_term_changes(room, updates, payload.proposed_by_role)
     if changed:
@@ -1608,9 +1670,10 @@ async def confirm_conference_deal(
         role_name = actor.role.name if actor.role else ""
         if role_name != "admin":
             if payload.party == "farmer":
-                is_owner_farmer = role_name == "farmer" and actor.farmer and actor.farmer.id == room.farmer_id
+                is_fpo = _is_fpo_room(db, room)
+                is_owner_farmer = (not is_fpo) and role_name == "farmer" and actor.farmer and actor.farmer.id == room.farmer_id
                 is_owner_fpo = (
-                    getattr(room, "seller_type", "FARMER") == "FPO"
+                    is_fpo
                     and role_name == "fpo_coordinator"
                     and actor.coordinator
                     and actor.coordinator.id == getattr(room, "fpo_id", None)
@@ -1836,7 +1899,7 @@ async def end_conference(
     room = _resolve_conference(db, id_or_code)
     if not room:
         raise HTTPException(status_code=404, detail="Conference room not found.")
-    _check_access(room, actor)
+    _check_access(room, actor, db=db)
     if room.status != "ended":
         room.status = "ended"
         room.ended_at = utc_now()

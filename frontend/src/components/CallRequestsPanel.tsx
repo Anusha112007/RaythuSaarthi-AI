@@ -20,11 +20,17 @@ export const CallRequestsPanel: React.FC<Props> = ({ role, title = '3-Way Voice 
   const load = useCallback(async () => {
     try {
       const data = await apiFetch<{ call_requests: CallRequest[] }>('/api/call-requests');
-      setRequests(data.call_requests || []);
+      const all = data.call_requests || [];
+      // Defense-in-depth: member farmers must NEVER see or connect to FPO ↔ Buyer calls!
+      const filtered =
+        role === 'farmer'
+          ? all.filter((r) => r.seller_type !== 'FPO' && r.initiated_by_role !== 'fpo' && !r.fpo_id)
+          : all;
+      setRequests(filtered);
     } catch {
       // ignore unauthenticated view
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     load();

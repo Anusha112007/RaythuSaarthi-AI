@@ -115,6 +115,11 @@ export const ConferenceRoomPage: React.FC = () => {
     try {
       setErrorMsg('');
       const data: ConferenceRoomData = await apiFetch(`/api/conferences/${routeParam}`);
+      if (data.seller_type === 'FPO' && user?.role === 'farmer') {
+        setConf(null);
+        setErrorMsg('This conference call is strictly between the FPO Representative and the Buyer. Member farmers are not connected to FPO calls.');
+        return;
+      }
       setConf(data);
       setLanguage(data.language === 'en' ? 'en' : 'te');
       const t = data.proposed_terms || {};

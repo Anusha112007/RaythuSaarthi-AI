@@ -464,12 +464,18 @@ export const FarmerDashboard: React.FC = () => {
                         <p className="text-xs text-slate-500">Net Earnings: <strong className="text-charcoal dark:text-white">{formatINR(d.net_amount)}</strong> (Gross {formatINR(d.gross_amount)} − Transport {formatINR(d.transport_deduction)})</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        {d.status === 'AWAITING_CONFIRMATION' && !d.farmer_confirmed_at && (
+                        {d.status === 'AWAITING_CONFIRMATION' && !d.farmer_confirmed_at && d.seller_type !== 'FPO' && (
                           <Button size="sm" variant="amber" onClick={() => handleConfirmDeal(d.id)}>Confirm Terms</Button>
                         )}
-                        <Link to={`/conference/${d.id}`}>
-                          <Button size="sm" variant="outline">3-Way Conference</Button>
-                        </Link>
+                        {d.seller_type === 'FPO' ? (
+                          <span className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                            FPO handles conference
+                          </span>
+                        ) : (
+                          <Link to={`/conference/${d.id}`}>
+                            <Button size="sm" variant="outline">3-Way Conference</Button>
+                          </Link>
+                        )}
                         <Button size="sm" variant="outline" onClick={() => openToken(d.id)}>View Token & QR</Button>
                         <Button
                           size="sm"
