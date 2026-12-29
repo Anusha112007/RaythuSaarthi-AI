@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Auction, Buyer, BuyerPreference, CropLot, Proposal
+from app.models import Auction, Buyer, BuyerPreference, CropLot, Profile, Proposal
 
 
 # Canonical multilingual crop map: (keywords) -> (slug, name_en, name_te, default_subtype)
@@ -183,18 +183,24 @@ def _evaluate_buyer_for_lot(
 
         # 4. Quantity & purchase capacity compatibility
         eff_cap = _buyer_effective_capacity(pref)
-        min_q = Decimal(str(pref.min_qty_kg or 0))
         if eff_cap < lot_qty_kg and not lot.allow_partial:
             last_reject_code = "insufficient_capacity"
             last_reject_msg = f"Buyer remaining capacity ({float(eff_cap):,.0f} kg) is below lot quantity ({float(lot_qty_kg):,.0f} kg)."
             continue
-        if lot_qty_kg < min_q and not lot.allow_partial:
+        # Soft check on min_qty_kg: never silently block a real registered buyer on a small lot if buyer didn't specify a strict high floor
+        min_q = Decimal(str(pref.min_qty_kg or 0))
+        small_lot_note = None
+        if min_q > Decimal("50") and lot_qty_kg < min_q and not lot.allow_partial:
             last_reject_code = "below_min_quantity"
             last_reject_msg = f"Lot quantity ({float(lot_qty_kg):,.0f} kg) is below buyer minimum ({float(min_q):,.0f} kg)."
             continue
+        if min_q > Decimal("0") and lot_qty_kg < min_q:
+            small_lot_note = f"Small lot ({float(lot_qty_kg):,.0f} kg vs typical {float(min_q):,.0f} kg) — confirm pickup terms"
 
         score += 20.0
         reasons.append(f"Sufficient purchase capacity ({float(eff_cap):,.0f} kg)")
+        if small_lot_note:
+            reasons.append(small_lot_note)
 
         # 5. Price / budget compatibility (never reject unless strict max_price is far below expected)
         max_price = Decimal(str(pref.max_price_per_kg)) if pref.max_price_per_kg is not None else None
@@ -271,10 +277,19 @@ def match_registered_buyers_detailed(
     lot: CropLot,
     *,
     only_approved: bool = False,
+    include_demo: bool | None = None,
     max_results: int = 25,
 ) -> dict[str, Any]:
-    """Query EVERY registered buyer in the DB and return matched buyers + full exclusion diagnostics."""
-    all_buyers = db.scalars(select(Buyer)).all()
+    """Query ONLY real registered buyers (is_demo == False) by default and return
+    matched buyers + full exclusion diagnostics. Never accesses dummy/demo buyers
+    unless explicitly requested via include_demo=True or INCLUDE_DEMO_BUYERS_IN_MATCHING=true.
+    """
+    from app.config import settings
+    allow_demo = settings.include_demo_buyers_in_matching if include_demo is None else include_demo
+    q = select(Buyer).join(Profile, Buyer.profile_id == Profile.id)
+    if not allow_demo:
+        q = q.where(Profile.is_demo.is_(False))
+    all_buyers = db.scalars(q).all()
     canon_lot = normalize_crop_canonical(
         crop_name=lot.crop.name_en if lot.crop else "",
         crop_slug=lot.crop.slug if lot.crop else "",

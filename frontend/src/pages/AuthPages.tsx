@@ -40,28 +40,13 @@ function roleHome(role: string) {
   return '/farmer';
 }
 
-const DEMO_ACCOUNTS = [
-  { role: 'Farmer (Venkata Rao)', id: 'farmer@rythusaarathi.demo', phone: '9999010001', tag: 'Farmer' },
-  { role: 'Buyer 1 (Sri Lakshmi Spices)', id: 'buyer@rythusaarathi.demo', phone: '9999020001', tag: 'Buyer' },
-  { role: 'FPO Coordinator (Srinivasulu)', id: 'fpo@rythusaarathi.demo', phone: '9999000002', tag: 'FPO' },
-  { role: 'Admin Console (Ananya Rao)', id: 'admin@rythusaarathi.demo', phone: '9999000001', tag: 'Admin' },
-];
-
-const EXTRA_DEMO_ACCOUNTS = [
-  { role: 'Farmer 2', id: 'farmer2@rythusaarathi.demo', phone: '9999010002' },
-  { role: 'Buyer 2 (Deccan Chilli)', id: 'buyer2@rythusaarathi.demo', phone: '9999020002' },
-  { role: 'Buyer 3 (Amaravati Agro)', id: 'buyer3@rythusaarathi.demo', phone: '9999020003' },
-];
-
 export const LoginPage: React.FC = () => {
   const { login, pushToast } = useApp();
   const navigate = useNavigate();
   const [err, setErr] = useState('');
-  const [quickLoading, setQuickLoading] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
 
@@ -73,22 +58,6 @@ export const LoginPage: React.FC = () => {
       navigate(roleHome(user.role));
     } catch (e: any) {
       setErr(e.message || 'Sign in failed');
-    }
-  };
-
-  const quickLogin = async (identifier: string) => {
-    setErr('');
-    setQuickLoading(identifier);
-    setValue('identifier', identifier);
-    setValue('password', 'DemoUser@2026');
-    try {
-      const user = await login(identifier, 'DemoUser@2026');
-      pushToast(`Signed in as ${user.full_name} (${user.role})`, 'success');
-      navigate(roleHome(user.role));
-    } catch (e: any) {
-      setErr(e.message || 'Sign in failed');
-    } finally {
-      setQuickLoading(null);
     }
   };
 
@@ -126,42 +95,12 @@ export const LoginPage: React.FC = () => {
           </Button>
         </form>
 
-        <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-900 dark:bg-amber-950/30">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-amberwarm">
-            One-Click Demo Login (Password: DemoUser@2026)
+        <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200">
+          <p className="font-bold">Real Registered Accounts Only</p>
+          <p className="mt-1 text-[11px] text-emerald-900/90 dark:text-emerald-300">
+            Dummy/sample demo accounts are disabled so matching works strictly between real registered Farmers and Buyers. Sign in with your phone/email or{' '}
+            <Link to="/register" className="font-bold underline">register a new account</Link>.
           </p>
-          <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                disabled={Boolean(quickLoading)}
-                onClick={() => quickLogin(acc.id)}
-                className="rounded-lg border border-amber-300/70 bg-white px-2.5 py-2 text-left text-[11px] font-semibold text-charcoal transition hover:border-forest hover:bg-emerald-50 disabled:opacity-60 dark:border-amber-800 dark:bg-[#13201b] dark:text-slate-200 dark:hover:bg-emerald-950/40"
-              >
-                <span className="block font-bold text-forest dark:text-emerald-300">
-                  {quickLoading === acc.id ? 'Signing in...' : acc.role}
-                </span>
-                <span className="block text-[10px] font-normal text-slate-500">{acc.phone}</span>
-              </button>
-            ))}
-          </div>
-          <p className="mt-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-            Additional Multi-Buyer / Farmer Accounts
-          </p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {EXTRA_DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                disabled={Boolean(quickLoading)}
-                onClick={() => quickLogin(acc.id)}
-                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:border-forest hover:text-forest dark:border-slate-700 dark:bg-[#13201b] dark:text-slate-300"
-              >
-                {quickLoading === acc.id ? 'Signing in...' : acc.role}
-              </button>
-            ))}
-          </div>
         </div>
 
         <p className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400">

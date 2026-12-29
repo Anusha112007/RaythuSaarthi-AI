@@ -37,7 +37,7 @@ describe('RythuBid AI frontend core', () => {
     expect(screen.getByRole('button', { name: /Listening/i })).toBeInTheDocument();
   });
 
-  it('renders login page with demo account fill buttons', () => {
+  it('renders login page for real registered accounts', () => {
     render(
       <AppProvider>
         <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -45,9 +45,7 @@ describe('RythuBid AI frontend core', () => {
         </MemoryRouter>
       </AppProvider>
     );
-    expect(screen.getByText(/Farmer \(Venkata Rao\)/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Farmer \(Venkata Rao\)/i));
-    const input = screen.getByPlaceholderText(/farmer@rythusaarathi\.demo/i) as HTMLInputElement;
-    expect(input.value).toBe('farmer@rythusaarathi.demo');
+    expect(screen.getByText(/Real Registered Accounts Only/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/farmer@rythusaarathi\.demo/i)).toBeInTheDocument();
   });
 });

@@ -45,7 +45,7 @@ class PurchasingPreferenceItem(BaseModel):
     preferred_districts: list[str] = Field(default_factory=list)
     required_quantity: float | None = Field(default=None, gt=0)
     quantity_unit: Literal["kg", "quintal", "tonne"] = "kg"
-    min_qty_kg: float = Field(default=100, ge=0)
+    min_qty_kg: float = Field(default=1, ge=0)
     max_qty_kg: float = Field(default=50000, gt=0)
     remaining_capacity_kg: float | None = Field(default=None, ge=0)
     min_price_per_kg: float | None = Field(default=None, gt=0)
@@ -306,13 +306,14 @@ def get_farmer_recommendations(
         lot = db.scalar(select(CropLot).order_by(desc(CropLot.created_at)).limit(1))
 
     if not lot:
+        real_buyer_count = len(db.scalars(select(Buyer).join(Profile, Buyer.profile_id == Profile.id).where(Profile.is_demo.is_(False))).all())
         return {
             "has_lot": False,
             "farmer_id": profile.farmer.id if profile.farmer else None,
             "lot_id": None,
             "recommended_buyers": [],
             "diagnostics": {
-                "total_registered_buyers": len(db.scalars(select(Buyer)).all()),
+                "total_registered_buyers": real_buyer_count,
                 "buyers_with_completed_profiles": 0,
                 "eligible_buyers_count": 0,
                 "recommended_buyer_ids": [],

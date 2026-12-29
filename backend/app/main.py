@@ -30,8 +30,21 @@ logger = logging.getLogger("rythusaarathi")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
-    if settings.is_dev:
-        with Session(engine) as db:
+    # Always ensure roles & canonical crop catalogue exist; NEVER auto-seed dummy users/buyers unless explicitly enabled
+    with Session(engine) as db:
+        from app.models import Role
+        from sqlalchemy import select
+        if not db.scalar(select(Role).limit(1)):
+            for rname, rdesc in (
+                ("farmer", "Agricultural producer"),
+                ("buyer", "Registered agricultural buyer"),
+                ("admin", "Platform administrator"),
+                ("fpo_coordinator", "FPO / Field Coordinator"),
+            ):
+                if not db.scalar(select(Role).where(Role.name == rname)):
+                    db.add(Role(name=rname, description=rdesc))
+            db.commit()
+        if settings.is_dev and settings.enable_demo_seed:
             seed_database(db)
     yield
 

@@ -93,9 +93,11 @@ def match_buyers_for_lot(
     district/state region, quantity range, and historical reliability score.
     """
     from app.config import settings
-    query = select(Buyer).where(
+    query = select(Buyer).join(Profile, Buyer.profile_id == Profile.id).where(
         Buyer.is_available.is_(True),
     )
+    if not settings.include_demo_buyers_in_matching:
+        query = query.where(Profile.is_demo.is_(False))
     if settings.require_buyer_verification:
         query = query.where(Buyer.verification_status == "approved")
     if require_opt_in:

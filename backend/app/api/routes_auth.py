@@ -132,7 +132,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
                 preferred_varieties=payload.preferred_varieties or [],
                 preferred_districts=[d.strip() for d in (payload.procurement_area or payload.district).split(",") if d.strip()],
                 required_qty_kg=req_kg,
-                min_qty_kg=Decimal("50"),
+                min_qty_kg=Decimal("1"),
                 max_qty_kg=max_kg,
                 remaining_capacity_kg=req_kg or max_kg,
                 max_price_per_kg=payload.max_price_per_kg,
@@ -478,9 +478,21 @@ def create_lot(
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found.")
 
-    crop = db.scalar(select(Crop).where(Crop.slug == payload.crop_slug.strip().lower()))
+    from app.services.matching_engine import normalize_crop_canonical
+    canon = normalize_crop_canonical(crop_slug=payload.crop_slug, variety_name=payload.variety_name)
+    crop = db.scalar(select(Crop).where(Crop.slug == canon["slug"]))
     if not crop:
-        raise HTTPException(status_code=404, detail=f"Unsupported crop '{payload.crop_slug}'.")
+        crop = Crop(
+            slug=canon["slug"],
+            name_en=canon["name_en"],
+            name_te=canon["name_te"],
+            category="Produce",
+            default_unit=payload.input_unit,
+            description=f"Farmer-listed {canon['name_en']}",
+            is_active=True,
+        )
+        db.add(crop)
+        db.flush()
 
     qty_kg = convert_to_kg(payload.input_quantity, payload.input_unit)
     lot = CropLot(

@@ -323,9 +323,11 @@ def _resolve_farmer(db: Session, actor: Profile | None, ctx: dict[str, Any]) -> 
         found = db.get(Farmer, fid)
         if found:
             return found
-    default_farmer = db.scalar(select(Farmer).limit(1))
-    if default_farmer:
-        return default_farmer
+    real_farmer = db.scalar(
+        select(Farmer).join(Profile, Farmer.profile_id == Profile.id).where(Profile.is_demo.is_(False)).limit(1)
+    )
+    if real_farmer:
+        return real_farmer
     # Create anonymous voice farmer record if DB had zero farmers
     role = db.scalar(select(Role).where(Role.name == "farmer"))
     prof = Profile(
@@ -456,7 +458,7 @@ def execute_agent_tool(
             storage_conditions=ctx.get("storage_conditions") or "Dry jute bags",
             expected_price_per_kg=Decimal(str(ctx["expected_price_per_kg"])) if ctx.get("expected_price_per_kg") else None,
             status="confirmed",
-            is_demo=session.channel == "demo_voice",
+            is_demo=False,
         )
         db.add(lot)
         db.flush()
@@ -523,7 +525,7 @@ def execute_agent_tool(
             status="OPEN",
             max_buyers=int(args.get("max_buyers") or settings.auction_max_buyers),
             deadline_at=utc_now() + timedelta(hours=int(args.get("duration_hours") or settings.auction_default_duration_hours)),
-            is_demo=session.channel == "demo_voice",
+            is_demo=False,
         )
         db.add(auction)
         db.flush()
@@ -835,7 +837,7 @@ def execute_agent_tool(
         lot = db.get(CropLot, lot_id)
         if not lot:
             return {"error": f"Lot {lot_id} not found."}, events
-        res = match_registered_buyers_detailed(db, lot, only_approved=False, max_results=int(args.get("max_results") or 10))
+        res = match_registered_buyers_detailed(db, lot, only_approved=False, include_demo=False, max_results=int(args.get("max_results") or 10))
         recs = res["recommended_buyers"]
         ctx["matched_buyers_count"] = len(recs)
         ctx["recommended_buyer_ids"] = [m["buyer_id"] for m in recs]

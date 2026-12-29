@@ -84,7 +84,7 @@ export const BuyerPurchasingProfileCard: React.FC<Props> = ({ onProfileSaved }) 
               preferred_districts: form.procurement_area.split(',').map((s) => s.trim()).filter(Boolean),
               required_quantity: qtyNum,
               quantity_unit: form.quantity_unit,
-              min_qty_kg: 50,
+              min_qty_kg: 1,
               max_qty_kg: qtyNum * (form.quantity_unit === 'tonne' ? 1000 : form.quantity_unit === 'quintal' ? 100 : 1),
               max_price_per_kg: form.max_price_per_kg ? Number(form.max_price_per_kg) : null,
               quality_requirement: form.quality_requirement,

@@ -339,12 +339,14 @@ async def create_voice_session(
     profile: Profile | None = Depends(get_optional_profile),
     db: Session = Depends(get_db),
 ):
-    # Resolve stable farmer identity — never silently spawn random farmers!
+    # Resolve stable REAL farmer identity — never silently fall back to dummy/demo farmers!
     resolved_farmer_id = (profile.farmer.id if (profile and profile.farmer) else None) or payload.farmer_id
-    if payload.agent_role == "farmer" and not resolved_farmer_id and payload.mode == "demo":
-        demo_farmer = db.scalar(select(Farmer).limit(1))
-        if demo_farmer:
-            resolved_farmer_id = demo_farmer.id
+    if payload.agent_role == "farmer" and not resolved_farmer_id:
+        real_farmer = db.scalar(
+            select(Farmer).join(Profile, Farmer.profile_id == Profile.id).where(Profile.is_demo.is_(False)).limit(1)
+        )
+        if real_farmer:
+            resolved_farmer_id = real_farmer.id
 
     # Reuse existing active farmer session unless explicit force_new=True
     if payload.agent_role == "farmer" and payload.resume_if_active and not payload.force_new:

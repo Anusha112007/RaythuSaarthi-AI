@@ -40,7 +40,7 @@ export const VoiceAgentStudio: React.FC = () => {
   const { user, pushToast, lastWsEvent, wsConnected, wsReconnectCount, savedFarmerSessionId, setSavedFarmerSessionId } = useApp();
 
   const [language, setLanguage] = useState<'te' | 'en'>('te');
-  const [mode, setMode] = useState<'demo' | 'live'>('demo');
+  const [mode, setMode] = useState<'demo' | 'live'>('live');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionCode, setSessionCode] = useState<string>('');
   const [hasResumable, setHasResumable] = useState<any>(null);
@@ -489,8 +489,8 @@ export const VoiceAgentStudio: React.FC = () => {
                 disabled={Boolean(sessionId)}
                 className="rounded-xl border border-[#dfd9c8] bg-canvas px-2.5 py-1.5 text-xs font-bold dark:border-emerald-800 dark:bg-[#0b1411]"
               >
-                <option value="demo">Demo Mode (Sample Buyers)</option>
-                <option value="live">Live Mode (Real Data)</option>
+                <option value="live">Live Mode (Registered Users Only)</option>
+                <option value="demo">Single-Laptop Voice Session</option>
               </select>
               <select
                 value={language}

@@ -58,6 +58,12 @@ class Settings:
     require_buyer_verification: bool = field(
         default_factory=lambda: os.getenv("REQUIRE_BUYER_VERIFICATION", "false").lower() == "true"
     )
+    enable_demo_seed: bool = field(
+        default_factory=lambda: os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true"
+    )
+    include_demo_buyers_in_matching: bool = field(
+        default_factory=lambda: os.getenv("INCLUDE_DEMO_BUYERS_IN_MATCHING", "false").lower() == "true"
+    )
     voice_service_token: str = field(
         default_factory=lambda: os.getenv("VOICE_SERVICE_TOKEN", "rs-local-voice-token")
     )
