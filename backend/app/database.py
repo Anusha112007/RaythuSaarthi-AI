@@ -45,22 +45,56 @@ def _migrate_voice_session_columns() -> None:
     """Non-destructive schema upgrade for existing local SQLite databases."""
     from sqlalchemy import inspect, text
     insp = inspect(engine)
-    if "voice_sessions" not in insp.get_table_names():
-        return
-    existing = {col["name"] for col in insp.get_columns("voice_sessions")}
-    alters = [
-        ("farmer_id", "ALTER TABLE voice_sessions ADD COLUMN farmer_id VARCHAR(36)"),
-        ("buyer_id", "ALTER TABLE voice_sessions ADD COLUMN buyer_id VARCHAR(36)"),
-        ("active_auction_id", "ALTER TABLE voice_sessions ADD COLUMN active_auction_id VARCHAR(36)"),
-        ("workflow_stage", "ALTER TABLE voice_sessions ADD COLUMN workflow_stage VARCHAR(40) DEFAULT 'COLLECTING_CROP_DETAILS'"),
-        ("conversation_summary", "ALTER TABLE voice_sessions ADD COLUMN conversation_summary TEXT DEFAULT ''"),
-        ("unread_events", "ALTER TABLE voice_sessions ADD COLUMN unread_events JSON DEFAULT '[]'"),
-        ("last_activity_at", "ALTER TABLE voice_sessions ADD COLUMN last_activity_at DATETIME"),
-    ]
+    tables = set(insp.get_table_names())
+
+    migrations: dict[str, list[tuple[str, str]]] = {
+        "voice_sessions": [
+            ("farmer_id", "ALTER TABLE voice_sessions ADD COLUMN farmer_id VARCHAR(36)"),
+            ("buyer_id", "ALTER TABLE voice_sessions ADD COLUMN buyer_id VARCHAR(36)"),
+            ("active_auction_id", "ALTER TABLE voice_sessions ADD COLUMN active_auction_id VARCHAR(36)"),
+            ("workflow_stage", "ALTER TABLE voice_sessions ADD COLUMN workflow_stage VARCHAR(40) DEFAULT 'COLLECTING_CROP_DETAILS'"),
+            ("conversation_summary", "ALTER TABLE voice_sessions ADD COLUMN conversation_summary TEXT DEFAULT ''"),
+            ("unread_events", "ALTER TABLE voice_sessions ADD COLUMN unread_events JSON DEFAULT '[]'"),
+            ("last_activity_at", "ALTER TABLE voice_sessions ADD COLUMN last_activity_at DATETIME"),
+        ],
+        "buyers": [
+            ("profile_completed", "ALTER TABLE buyers ADD COLUMN profile_completed BOOLEAN DEFAULT 0"),
+            ("procurement_area", "ALTER TABLE buyers ADD COLUMN procurement_area VARCHAR(200) DEFAULT ''"),
+            ("quality_requirement", "ALTER TABLE buyers ADD COLUMN quality_requirement VARCHAR(200) DEFAULT 'Standard physical quality check'"),
+            ("transport_preference", "ALTER TABLE buyers ADD COLUMN transport_preference VARCHAR(80) DEFAULT 'buyer_pickup'"),
+            ("payment_preference", "ALTER TABLE buyers ADD COLUMN payment_preference VARCHAR(80) DEFAULT 'Bank Transfer / NEFT'"),
+        ],
+        "buyer_preferences": [
+            ("crop_slug", "ALTER TABLE buyer_preferences ADD COLUMN crop_slug VARCHAR(60) DEFAULT ''"),
+            ("crop_subtype", "ALTER TABLE buyer_preferences ADD COLUMN crop_subtype VARCHAR(40) DEFAULT 'any'"),
+            ("required_qty_kg", "ALTER TABLE buyer_preferences ADD COLUMN required_qty_kg NUMERIC(12,2)"),
+            ("remaining_capacity_kg", "ALTER TABLE buyer_preferences ADD COLUMN remaining_capacity_kg NUMERIC(12,2)"),
+            ("min_price_per_kg", "ALTER TABLE buyer_preferences ADD COLUMN min_price_per_kg NUMERIC(12,2)"),
+            ("max_price_per_kg", "ALTER TABLE buyer_preferences ADD COLUMN max_price_per_kg NUMERIC(12,2)"),
+            ("quality_requirement", "ALTER TABLE buyer_preferences ADD COLUMN quality_requirement VARCHAR(200) DEFAULT ''"),
+            ("transport_preference", "ALTER TABLE buyer_preferences ADD COLUMN transport_preference VARCHAR(80) DEFAULT ''"),
+        ],
+        "crop_lots": [
+            ("crop_subtype", "ALTER TABLE crop_lots ADD COLUMN crop_subtype VARCHAR(40) DEFAULT 'any'"),
+            ("allow_partial", "ALTER TABLE crop_lots ADD COLUMN allow_partial BOOLEAN DEFAULT 0"),
+            ("transport_preference", "ALTER TABLE crop_lots ADD COLUMN transport_preference VARCHAR(80) DEFAULT 'buyer_pickup'"),
+        ],
+    }
+
     with engine.begin() as conn:
-        for col, sql in alters:
-            if col not in existing:
-                conn.execute(text(sql))
+        for table_name, alters in migrations.items():
+            if table_name not in tables:
+                continue
+            existing = {col["name"] for col in insp.get_columns(table_name)}
+            for col, sql in alters:
+                if col not in existing:
+                    conn.execute(text(sql))
+        # Mark existing buyers with preferences as profile_completed=1
+        if "buyers" in tables and "buyer_preferences" in tables:
+            conn.execute(text(
+                "UPDATE buyers SET profile_completed = 1 WHERE profile_completed = 0 "
+                "AND EXISTS (SELECT 1 FROM buyer_preferences bp WHERE bp.buyer_id = buyers.id)"
+            ))
 
 
 def init_db() -> None:

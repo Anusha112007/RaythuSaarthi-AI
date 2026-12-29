@@ -26,6 +26,19 @@ class RegisterRequest(BaseModel):
     gst_number: str | None = None
     fpo_name: str | None = None
     consent_granted: bool = True
+    # Optional buyer purchasing profile collected at registration time
+    preferred_crop: str | None = None
+    preferred_crop_subtype: str | None = None
+    preferred_varieties: list[str] | None = None
+    required_quantity: Decimal | None = Field(default=None, gt=0)
+    required_quantity_unit: Literal["kg", "quintal", "tonne"] = "kg"
+    max_price_per_kg: Decimal | None = Field(default=None, gt=0)
+    procurement_area: str | None = None
+    quality_requirement: str | None = None
+    transport_preference: str | None = None
+    payment_preference: str | None = None
+    is_available: bool = True
+    call_opt_in: bool = True
 
 
 class LoginRequest(BaseModel):

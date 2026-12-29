@@ -23,6 +23,13 @@ const registerSchema = z.object({
   district: z.string().min(2, 'Enter district'),
   business_name: z.string().optional(),
   fpo_name: z.string().optional(),
+  preferred_crop: z.string().optional(),
+  preferred_crop_subtype: z.string().optional(),
+  preferred_varieties_text: z.string().optional(),
+  required_quantity: z.string().optional(),
+  required_quantity_unit: z.enum(['kg', 'quintal', 'tonne']).optional(),
+  max_price_per_kg: z.string().optional(),
+  procurement_area: z.string().optional(),
   consent_granted: z.literal(true, { errorMap: () => ({ message: 'Consent is required to continue' }) }),
 });
 
@@ -34,16 +41,23 @@ function roleHome(role: string) {
 }
 
 const DEMO_ACCOUNTS = [
-  { role: 'Farmer (Tenali Teja Chilli)', id: 'farmer@rythusaarathi.demo' },
-  { role: 'Verified Buyer (Guntur)', id: 'buyer@rythusaarathi.demo' },
-  { role: 'FPO Coordinator', id: 'fpo@rythusaarathi.demo' },
-  { role: 'Admin Console', id: 'admin@rythusaarathi.demo' },
+  { role: 'Farmer (Venkata Rao)', id: 'farmer@rythusaarathi.demo', phone: '9999010001', tag: 'Farmer' },
+  { role: 'Buyer 1 (Sri Lakshmi Spices)', id: 'buyer@rythusaarathi.demo', phone: '9999020001', tag: 'Buyer' },
+  { role: 'FPO Coordinator (Srinivasulu)', id: 'fpo@rythusaarathi.demo', phone: '9999000002', tag: 'FPO' },
+  { role: 'Admin Console (Ananya Rao)', id: 'admin@rythusaarathi.demo', phone: '9999000001', tag: 'Admin' },
+];
+
+const EXTRA_DEMO_ACCOUNTS = [
+  { role: 'Farmer 2', id: 'farmer2@rythusaarathi.demo', phone: '9999010002' },
+  { role: 'Buyer 2 (Deccan Chilli)', id: 'buyer2@rythusaarathi.demo', phone: '9999020002' },
+  { role: 'Buyer 3 (Amaravati Agro)', id: 'buyer3@rythusaarathi.demo', phone: '9999020003' },
 ];
 
 export const LoginPage: React.FC = () => {
   const { login, pushToast } = useApp();
   const navigate = useNavigate();
   const [err, setErr] = useState('');
+  const [quickLoading, setQuickLoading] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -62,6 +76,22 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  const quickLogin = async (identifier: string) => {
+    setErr('');
+    setQuickLoading(identifier);
+    setValue('identifier', identifier);
+    setValue('password', 'DemoUser@2026');
+    try {
+      const user = await login(identifier, 'DemoUser@2026');
+      pushToast(`Signed in as ${user.full_name} (${user.role})`, 'success');
+      navigate(roleHome(user.role));
+    } catch (e: any) {
+      setErr(e.message || 'Sign in failed');
+    } finally {
+      setQuickLoading(null);
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 dark:bg-[#0e1714]">
       <div className="mb-6 flex w-full max-w-md items-center justify-between">
@@ -71,7 +101,7 @@ export const LoginPage: React.FC = () => {
         </Link>
       </div>
       <Card className="w-full max-w-md p-6">
-        <h1 className="text-2xl font-extrabold text-charcoal dark:text-white">Sign in to RythuSaarathi</h1>
+        <h1 className="text-2xl font-extrabold text-charcoal dark:text-white">Sign in to RythuBid AI</h1>
         <p className="mt-1 text-sm text-slate-500">Access your Farmer, Buyer, Coordinator, or Admin workspace.</p>
 
         {err && (
@@ -97,26 +127,45 @@ export const LoginPage: React.FC = () => {
         </form>
 
         <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 dark:border-amber-900 dark:bg-amber-950/30">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-amberwarm">Demo Accounts (Password: DemoUser@2026)</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-amberwarm">
+            One-Click Demo Login (Password: DemoUser@2026)
+          </p>
           <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {DEMO_ACCOUNTS.map((acc) => (
               <button
                 key={acc.id}
                 type="button"
-                onClick={() => {
-                  setValue('identifier', acc.id);
-                  setValue('password', 'DemoUser@2026');
-                }}
-                className="rounded-lg border border-amber-300/70 bg-white px-2.5 py-1.5 text-left text-[11px] font-semibold text-charcoal hover:bg-amber-100/60 dark:border-amber-800 dark:bg-[#13201b] dark:text-slate-200"
+                disabled={Boolean(quickLoading)}
+                onClick={() => quickLogin(acc.id)}
+                className="rounded-lg border border-amber-300/70 bg-white px-2.5 py-2 text-left text-[11px] font-semibold text-charcoal transition hover:border-forest hover:bg-emerald-50 disabled:opacity-60 dark:border-amber-800 dark:bg-[#13201b] dark:text-slate-200 dark:hover:bg-emerald-950/40"
               >
-                {acc.role}
+                <span className="block font-bold text-forest dark:text-emerald-300">
+                  {quickLoading === acc.id ? 'Signing in...' : acc.role}
+                </span>
+                <span className="block text-[10px] font-normal text-slate-500">{acc.phone}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+            Additional Multi-Buyer / Farmer Accounts
+          </p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {EXTRA_DEMO_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.id}
+                type="button"
+                disabled={Boolean(quickLoading)}
+                onClick={() => quickLogin(acc.id)}
+                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:border-forest hover:text-forest dark:border-slate-700 dark:bg-[#13201b] dark:text-slate-300"
+              >
+                {quickLoading === acc.id ? 'Signing in...' : acc.role}
               </button>
             ))}
           </div>
         </div>
 
         <p className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400">
-          New to RythuSaarathi?{' '}
+          New to RythuBid AI?{' '}
           <Link to="/register" className="font-bold text-forest hover:underline">Create an account</Link>
         </p>
       </Card>
@@ -135,14 +184,50 @@ export const RegisterPage: React.FC = () => {
     formState: { errors, isSubmitting },
   } = useForm<z.infer<typeof registerSchema>>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { role: 'farmer', preferred_language: 'te', district: 'Guntur', consent_granted: true },
+    defaultValues: {
+      role: 'farmer',
+      preferred_language: 'te',
+      district: 'Guntur',
+      required_quantity_unit: 'kg',
+      preferred_crop_subtype: 'any',
+      consent_granted: true,
+    },
   });
   const role = watch('role');
 
   const onSubmit = async (vals: z.infer<typeof registerSchema>) => {
     setErr('');
     try {
-      const user = await registerUser({ ...vals, email: vals.email || null });
+      const payload: Record<string, any> = {
+        full_name: vals.full_name,
+        phone: vals.phone,
+        email: vals.email || null,
+        password: vals.password,
+        role: vals.role,
+        preferred_language: vals.preferred_language,
+        village: vals.village,
+        district: vals.district,
+        business_name: vals.business_name,
+        fpo_name: vals.fpo_name,
+        consent_granted: vals.consent_granted,
+      };
+      if (vals.role === 'buyer' && vals.preferred_crop?.trim()) {
+        payload.preferred_crop = vals.preferred_crop.trim();
+        payload.preferred_crop_subtype = vals.preferred_crop_subtype || 'any';
+        payload.preferred_varieties = (vals.preferred_varieties_text || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (vals.required_quantity && Number(vals.required_quantity) > 0) {
+          payload.required_quantity = Number(vals.required_quantity);
+          payload.required_quantity_unit = vals.required_quantity_unit || 'kg';
+        }
+        if (vals.max_price_per_kg && Number(vals.max_price_per_kg) > 0) {
+          payload.max_price_per_kg = Number(vals.max_price_per_kg);
+        }
+        payload.procurement_area = vals.procurement_area || vals.district;
+      }
+      const user = await registerUser(payload);
       pushToast('Account created successfully!', 'success');
       navigate(roleHome(user.role));
     } catch (e: any) {
@@ -157,7 +242,7 @@ export const RegisterPage: React.FC = () => {
         <Link to="/login" className="text-xs font-semibold text-forest hover:underline">Already have an account?</Link>
       </div>
       <Card className="w-full max-w-lg p-6">
-        <h1 className="text-2xl font-extrabold text-charcoal dark:text-white">Create RythuSaarathi Account</h1>
+        <h1 className="text-2xl font-extrabold text-charcoal dark:text-white">Create RythuBid AI Account</h1>
         <p className="mt-1 text-sm text-slate-500">Join as a farmer, buyer (requires admin verification), or FPO coordinator.</p>
         {err && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">{err}</div>}
         <form onSubmit={handleSubmit(onSubmit)} className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -202,10 +287,54 @@ export const RegisterPage: React.FC = () => {
             {errors.district && <p className="text-xs text-red-600">{errors.district.message}</p>}
           </div>
           {role === 'buyer' && (
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-bold uppercase text-slate-600">Business Name</label>
-              <input {...register('business_name')} className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
-            </div>
+            <>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-600">Business Name</label>
+                <input {...register('business_name')} placeholder="e.g., Guntur Spice Traders" className="w-full rounded-xl border border-sage-light px-3 py-2 text-sm dark:border-emerald-800 dark:bg-[#0e1714]" />
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2 dark:border-emerald-900 dark:bg-emerald-950/20">
+                <p className="mb-2 text-[11px] font-bold uppercase text-forest dark:text-emerald-300">
+                  Purchasing Requirements (Makes You Discoverable to Farmers Immediately)
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Preferred Crop</label>
+                    <input {...register('preferred_crop')} placeholder="e.g., Red Chilli, Paddy, Cotton" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Subtype</label>
+                    <select {...register('preferred_crop_subtype')} className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]">
+                      <option value="any">Any / All</option>
+                      <option value="dried_red">Dried Red Chilli (ఎండు మిర్చి)</option>
+                      <option value="fresh_green">Fresh Green Chilli (పచ్చి మిర్చి)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Accepted Varieties</label>
+                    <input {...register('preferred_varieties_text')} placeholder="e.g., Teja (S17), All" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Required Qty &amp; Unit</label>
+                    <div className="flex gap-1">
+                      <input type="number" {...register('required_quantity')} placeholder="5000" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                      <select {...register('required_quantity_unit')} className="rounded-lg border border-sage-light bg-white px-1.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]">
+                        <option value="kg">kg</option>
+                        <option value="quintal">qtl</option>
+                        <option value="tonne">ton</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Max Price ₹/kg (optional)</label>
+                    <input type="number" step="0.5" {...register('max_price_per_kg')} placeholder="175" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[11px] font-semibold">Procurement Area</label>
+                    <input {...register('procurement_area')} placeholder="Guntur, Tenali" className="w-full rounded-lg border border-sage-light bg-white px-2.5 py-1.5 text-xs dark:border-emerald-800 dark:bg-[#0e1714]" />
+                  </div>
+                </div>
+              </div>
+            </>
           )}
           {role === 'fpo_coordinator' && (
             <div className="sm:col-span-2">
@@ -220,7 +349,7 @@ export const RegisterPage: React.FC = () => {
           </div>
           <label className="flex items-start gap-2 text-xs text-slate-600 sm:col-span-2 dark:text-slate-300">
             <input type="checkbox" {...register('consent_granted')} className="mt-0.5 accent-forest" />
-            <span>I consent to RythuSaarathi storing my profile and contacting me regarding auctions I participate in (no unsolicited calls).</span>
+            <span>I consent to RythuBid AI storing my profile and contacting me regarding auctions I participate in (no unsolicited calls).</span>
           </label>
           {errors.consent_granted && <p className="text-xs text-red-600 sm:col-span-2">{errors.consent_granted.message}</p>}
           <div className="sm:col-span-2">

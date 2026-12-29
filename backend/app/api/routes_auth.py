@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             consent_status=payload.consent_granted,
         ))
     elif payload.role == "buyer":
+        from app.services.matching_engine import normalize_crop_canonical
+        has_pref = bool(payload.preferred_crop and payload.preferred_crop.strip())
         buyer = Buyer(
             profile_id=profile.id,
             business_name=payload.business_name or f"{payload.full_name.strip()} Traders",
@@ -103,17 +106,39 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             city=payload.village,
             district=payload.district,
             state=payload.state,
-            verification_status="pending",
-            call_opt_in=False,
+            procurement_area=payload.procurement_area or payload.district,
+            quality_requirement=payload.quality_requirement or "Standard physical quality check",
+            transport_preference=payload.transport_preference or "buyer_pickup",
+            payment_preference=payload.payment_preference or "Bank Transfer / NEFT",
+            verification_status="pending" if settings.require_buyer_verification else "approved",
+            call_opt_in=bool(payload.call_opt_in),
+            is_available=bool(payload.is_available),
+            profile_completed=has_pref,
         )
         db.add(buyer)
         db.flush()
-        db.add(BuyerPreference(
-            buyer_id=buyer.id,
-            crop_name="chilli",
-            preferred_varieties=["Teja (S17)"],
-            preferred_districts=[payload.district],
-        ))
+        if has_pref:
+            canon = normalize_crop_canonical(
+                crop_name=payload.preferred_crop,
+                subtype_hint=payload.preferred_crop_subtype,
+            )
+            req_kg = convert_to_kg(payload.required_quantity, payload.required_quantity_unit) if payload.required_quantity else None
+            max_kg = req_kg or Decimal("50000")
+            db.add(BuyerPreference(
+                buyer_id=buyer.id,
+                crop_name=canon["name_en"],
+                crop_slug=canon["slug"],
+                crop_subtype=canon["subtype"],
+                preferred_varieties=payload.preferred_varieties or [],
+                preferred_districts=[d.strip() for d in (payload.procurement_area or payload.district).split(",") if d.strip()],
+                required_qty_kg=req_kg,
+                min_qty_kg=Decimal("50"),
+                max_qty_kg=max_kg,
+                remaining_capacity_kg=req_kg or max_kg,
+                max_price_per_kg=payload.max_price_per_kg,
+                quality_requirement=payload.quality_requirement or "",
+                transport_preference=payload.transport_preference or "",
+            ))
     elif payload.role == "fpo_coordinator":
         db.add(FPOCoordinator(
             profile_id=profile.id,
@@ -275,7 +300,7 @@ def list_buyers(
     q = select(Buyer)
     if verification_status:
         q = q.where(Buyer.verification_status == verification_status)
-    elif profile.role.name != "admin":
+    elif profile.role.name != "admin" and settings.require_buyer_verification:
         q = q.where(Buyer.verification_status == "approved")
     rows = db.scalars(q.order_by(Buyer.reliability_score.desc(), Buyer.business_name)).all()
     is_admin = profile.role.name == "admin"
@@ -423,7 +448,7 @@ def list_lots(
     elif role == "fpo_coordinator" and profile.coordinator:
         q = q.where(CropLot.coordinator_id == profile.coordinator.id)
     elif role == "buyer":
-        if not profile.buyer or profile.buyer.verification_status != "approved":
+        if not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved"):
             return []
         q = q.where(CropLot.status.in_(["confirmed", "in_auction"]))
     if status_filter:
@@ -494,8 +519,8 @@ def get_lot(lot_id: str, profile: Profile = Depends(get_current_profile), db: Se
     role = profile.role.name
     if role == "farmer" and (not profile.farmer or lot.farmer_id != profile.farmer.id):
         raise HTTPException(status_code=403, detail="Access denied.")
-    if role == "buyer" and (not profile.buyer or profile.buyer.verification_status != "approved" or lot.status not in ("confirmed", "in_auction")):
-        raise HTTPException(status_code=403, detail="Verified buyer access required for open listings.")
+    if role == "buyer" and (not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved") or lot.status not in ("confirmed", "in_auction")):
+        raise HTTPException(status_code=403, detail="Open listing access required for buyers.")
     return serialize_lot(lot, include_farmer_contact=(role == "admin"))
 
 

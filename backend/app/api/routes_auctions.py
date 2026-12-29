@@ -77,7 +77,7 @@ def list_auctions(
     if role == "farmer" and profile.farmer:
         q = q.where(Auction.farmer_id == profile.farmer.id)
     elif role == "buyer":
-        if not profile.buyer or profile.buyer.verification_status != "approved":
+        if not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved"):
             return []
         q = q.where(Auction.status.in_(["OPEN", "COLLECTING_BIDS", "COUNTER_BIDDING", "AWAITING_FARMER_SELECTION", "BUYER_SELECTED", "CLOSED"]))
     elif role == "fpo_coordinator" and profile.coordinator:
@@ -158,7 +158,7 @@ def get_auction(auction_id: str, profile: Profile = Depends(get_current_profile)
     role = profile.role.name
     if role == "farmer" and (not profile.farmer or auction.farmer_id != profile.farmer.id):
         raise HTTPException(status_code=403, detail="Access denied.")
-    if role == "buyer" and (not profile.buyer or profile.buyer.verification_status != "approved"):
+    if role == "buyer" and (not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved")):
         raise HTTPException(status_code=403, detail="Only verified buyers can view auction details.")
 
     expire_stale_bids(db, auction)
@@ -256,7 +256,7 @@ async def submit_bid(
     db: Session = Depends(get_db),
 ):
     buyer = profile.buyer
-    if not buyer or buyer.verification_status != "approved":
+    if not buyer or (settings.require_buyer_verification and buyer.verification_status != "approved"):
         raise HTTPException(status_code=403, detail="Only admin-approved buyers can submit bids.")
 
     idem_key = payload.idempotency_key or x_idempotency_key
@@ -346,6 +346,17 @@ async def submit_bid(
 
     if auction.status == "OPEN":
         auction.status = "COLLECTING_BIDS"
+
+    # Keep cross-account Proposal status synchronized when buyer submits a bid
+    from app.models import Proposal
+    linked_prop = db.scalar(
+        select(Proposal).where(Proposal.lot_id == auction.lot_id, Proposal.buyer_id == buyer.id)
+    )
+    if linked_prop:
+        linked_prop.status = "bid_submitted"
+        linked_prop.responded_at = now
+        if not linked_prop.auction_id:
+            linked_prop.auction_id = auction.id
 
     notify_user(
         db,

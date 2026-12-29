@@ -12,6 +12,7 @@ import {
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
+import { BuyerPurchasingProfileCard, IncomingProposalsCard } from '../components/BuyerPurchasingPanel';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, formatINR, formatKg } from '../services/api';
 import { Auction, BuyerRecord, Deal } from '../types';
@@ -242,6 +243,19 @@ export const BuyerDashboard: React.FC = () => {
                 <StatCard label="Completed Deals" value={buyer?.completed_deals_count || 0} icon={<ClipboardCheck className="h-5 w-5" />} />
               </div>
               <CallRequestsPanel role="buyer" />
+              <BuyerPurchasingProfileCard onProfileSaved={loadAll} />
+              <IncomingProposalsCard
+                onOpenBidForAuctionId={(aid) => {
+                  const found = auctions.find((a) => a.id === aid);
+                  if (found) {
+                    const existing = myBids.find((b) => b.auction_id === aid && b.status === 'active');
+                    setRevisingBid(existing || null);
+                    setBidAuction(found);
+                  } else {
+                    loadAll();
+                  }
+                }}
+              />
               <Card>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-base font-bold">Open Crop Auctions &amp; Farmer Voice Requests</h2>

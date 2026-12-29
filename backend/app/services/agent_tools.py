@@ -249,38 +249,70 @@ GEMINI_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
             "required": ["reason"],
         },
     },
+    {
+        "name": "find_registered_matching_buyers",
+        "description": "Search ALL registered buyer accounts in the database (not only seeded demo buyers) whose purchasing profile matches the confirmed crop lot. Returns matched buyers, exact match reasons, and excluded diagnostics.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "lot_id": {"type": "STRING"},
+                "max_results": {"type": "INTEGER"},
+            },
+        },
+    },
+    {
+        "name": "send_crop_proposal",
+        "description": "Send a real persistent crop proposal invitation from the farmer's confirmed lot to one or more recommended registered buyer IDs.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "lot_id": {"type": "STRING"},
+                "buyer_ids": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "message": {"type": "STRING"},
+            },
+            "required": ["buyer_ids"],
+        },
+    },
+    {
+        "name": "get_proposal_delivery_status",
+        "description": "Retrieve all proposals sent by the farmer (or received by the buyer) and their current status (sent, bid_submitted, declined).",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {"lot_id": {"type": "STRING"}},
+        },
+    },
+    {
+        "name": "update_buyer_purchasing_profile",
+        "description": "Save or update the registered buyer's purchasing requirements (crop, variety, required quantity + unit, max price/kg, procurement area, availability) directly into the database so the matching engine discovers this buyer.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "crop_name": {"type": "STRING"},
+                "crop_subtype": {"type": "STRING", "description": "any, dried_red, or fresh_green"},
+                "varieties": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "required_quantity": {"type": "NUMBER"},
+                "quantity_unit": {"type": "STRING", "description": "kg, quintal, or tonne"},
+                "max_price_per_kg": {"type": "NUMBER"},
+                "procurement_area": {"type": "STRING"},
+                "quality_requirement": {"type": "STRING"},
+                "transport_preference": {"type": "STRING"},
+                "is_available": {"type": "BOOLEAN"},
+            },
+            "required": ["crop_name"],
+        },
+    },
+    {
+        "name": "get_incoming_farmer_proposals",
+        "description": "Retrieve actual incoming crop proposals sent by farmers to this buyer account from the database.",
+        "parameters": {"type": "OBJECT", "properties": {}},
+    },
 ]
 
 
 def _normalize_crop_slug(crop_name: str | None, crop_slug: str | None) -> tuple[str, str]:
-    import re
-    raw = (crop_slug or crop_name or "").strip().lower()
-    if any(k in raw for k in ("chilli", "chili", "mirchi", "మిర్చి")):
-        return "chilli", "Red Chilli"
-    if any(k in raw for k in ("turmeric", "pasupu", "పసుపు")):
-        return "turmeric", "Turmeric"
-    if any(k in raw for k in ("cotton", "patti", "పత్తి")):
-        return "cotton", "Cotton"
-    if any(k in raw for k in ("paddy", "rice", "vari", "వరి")):
-        return "paddy", "Paddy"
-    if any(k in raw for k in ("maize", "corn", "మొక్కజొన్న")):
-        return "maize", "Maize"
-    if any(k in raw for k in ("black", "urad", "మిను")):
-        return "black-gram", "Black Gram"
-    if any(k in raw for k in ("mango", "మామిడి")):
-        return "mango", "Mango"
-    if any(k in raw for k in ("tomato", "టమాటా")):
-        return "tomato", "Tomato"
-    if any(k in raw for k in ("onion", "ఉల్లి")):
-        return "onion", "Onion"
-    if any(k in raw for k in ("banana", "అరటి")):
-        return "banana", "Banana"
-    if any(k in raw for k in ("groundnut", "peanut", "వేరుశెనగ")):
-        return "groundnut", "Groundnut"
-    # Preserve ANY other spoken crop instead of silently turning it into chilli!
-    label = (crop_name or crop_slug or "Produce").strip().title()
-    slug = re.sub(r"[^a-z0-9]+", "-", (crop_slug or label).lower()).strip("-") or "produce"
-    return slug, label
+    from app.services.matching_engine import normalize_crop_canonical
+    c = normalize_crop_canonical(crop_name=crop_name, crop_slug=crop_slug)
+    return c["slug"], c["name_en"]
 
 
 def _resolve_farmer(db: Session, actor: Profile | None, ctx: dict[str, Any]) -> Farmer:
@@ -525,7 +557,7 @@ def execute_agent_tool(
         buyer = db.get(Buyer, buyer_id)
         if not auction or not buyer:
             return {"error": "Auction or buyer not found."}, events
-        if buyer.verification_status != "approved":
+        if settings.require_buyer_verification and buyer.verification_status != "approved":
             return {"error": "Only admin-verified buyers may submit bids."}, events
         # Prevent duplicate active bid in same round — update instead if buyer revises via voice
         dup = db.scalar(
@@ -575,6 +607,13 @@ def execute_agent_tool(
             verb = "bid_submitted"
         if auction.status == "OPEN":
             auction.status = "COLLECTING_BIDS"
+        from app.models import Proposal
+        linked_prop = db.scalar(select(Proposal).where(Proposal.lot_id == auction.lot_id, Proposal.buyer_id == buyer.id))
+        if linked_prop:
+            linked_prop.status = "bid_submitted"
+            linked_prop.responded_at = utc_now()
+            if not linked_prop.auction_id:
+                linked_prop.auction_id = auction.id
         enqueue_farmer_voice_event(
             db,
             auction,
@@ -777,5 +816,128 @@ def execute_agent_tool(
                 db.commit()
                 return {"status": "cancelled", "auction_id": a.id}, events
         return {"error": "No active deal or auction found to cancel."}, events
+
+    if name == "find_registered_matching_buyers":
+        from app.services.matching_engine import match_registered_buyers_detailed
+        lot_id = args.get("lot_id") or ctx.get("lot_id")
+        if not lot_id:
+            return {"error": "No confirmed crop lot yet. Confirm crop details first."}, events
+        lot = db.get(CropLot, lot_id)
+        if not lot:
+            return {"error": f"Lot {lot_id} not found."}, events
+        res = match_registered_buyers_detailed(db, lot, only_approved=False, max_results=int(args.get("max_results") or 10))
+        recs = res["recommended_buyers"]
+        ctx["matched_buyers_count"] = len(recs)
+        ctx["recommended_buyer_ids"] = [m["buyer_id"] for m in recs]
+        session.extracted_payload = ctx
+        db.commit()
+        events.append({"scope": "dashboard", "event": "buyers.matched", "data": {"lot_id": lot.id, "farmer_id": lot.farmer_id, "matched_count": len(recs)}})
+        return {
+            "lot_id": lot.id,
+            "matched_count": len(recs),
+            "diagnostics": res["diagnostics"],
+            "recommended_buyers": [
+                {
+                    "buyer_id": m["buyer_id"],
+                    "business_name": m["business_name"],
+                    "city": m["city"],
+                    "district": m["district"],
+                    "verification_status": m["verification_status"],
+                    "required_crop": m["required_crop"],
+                    "accepted_varieties": m["accepted_varieties"],
+                    "purchase_capacity_kg": m["purchase_capacity_kg"],
+                    "max_price_per_kg": m["max_price_per_kg"],
+                    "match_score": m["match_score"],
+                    "reasons": m["match_reasons"],
+                    "proposal_status": m["proposal_status"],
+                }
+                for m in recs
+            ],
+        }, events
+
+    if name == "send_crop_proposal":
+        from app.api.routes_matching import deliver_proposals_to_buyers, serialize_proposal
+        lot_id = args.get("lot_id") or ctx.get("lot_id")
+        if not lot_id:
+            return {"error": "No confirmed crop lot yet."}, events
+        lot = db.get(CropLot, lot_id)
+        if not lot:
+            return {"error": "Lot not found."}, events
+        buyer_ids = list(args.get("buyer_ids") or [])
+        if not buyer_ids:
+            return {"error": "Provide at least one buyer_id from find_registered_matching_buyers."}, events
+        auction, props = deliver_proposals_to_buyers(db, lot, buyer_ids, actor, message=args.get("message") or "")
+        ctx["auction_id"] = auction.id
+        ctx["auction_code"] = auction.auction_code
+        session.active_auction_id = auction.id
+        session.extracted_payload = ctx
+        db.commit()
+        ser_props = [serialize_proposal(p, db) for p in props]
+        for sp in ser_props:
+            events.append({"scope": "dashboard", "event": "proposal.sent", "data": sp})
+            events.append({"scope": "auction", "auction_id": auction.id, "event": "proposal.received", "data": sp})
+        return {"status": "proposals_sent", "auction_id": auction.id, "auction_code": auction.auction_code, "sent_count": len(ser_props), "proposals": ser_props}, events
+
+    if name == "get_proposal_delivery_status":
+        from app.models import Proposal
+        from app.api.routes_matching import serialize_proposal
+        q = select(Proposal)
+        if session.agent_role == "buyer":
+            bid_id = ctx.get("buyer_id") or (actor.buyer.id if actor and actor.buyer else None)
+            if not bid_id:
+                return {"proposals": []}, events
+            q = q.where(Proposal.buyer_id == bid_id)
+        else:
+            lid = args.get("lot_id") or ctx.get("lot_id")
+            if lid:
+                q = q.where(Proposal.lot_id == lid)
+            elif ctx.get("farmer_id"):
+                q = q.where(Proposal.farmer_id == ctx["farmer_id"])
+        rows = db.scalars(q.order_by(Proposal.created_at.desc()).limit(20)).all()
+        return {"count": len(rows), "proposals": [serialize_proposal(p, db) for p in rows]}, events
+
+    if name == "update_buyer_purchasing_profile":
+        from app.api.routes_matching import BuyerPurchasingProfilePayload, PurchasingPreferenceItem, apply_buyer_purchasing_profile, serialize_purchasing_profile
+        buyer_id = ctx.get("buyer_id") or (actor.buyer.id if actor and actor.buyer else None)
+        buyer = db.get(Buyer, buyer_id) if buyer_id else None
+        if not buyer:
+            return {"error": "No registered buyer account linked to this voice session. Sign in as a Buyer first."}, events
+        req_qty = args.get("required_quantity")
+        unit = str(args.get("quantity_unit") or "kg").lower()
+        if unit not in ("kg", "quintal", "tonne"):
+            unit = "kg"
+        pref = PurchasingPreferenceItem(
+            crop_name=args["crop_name"],
+            crop_subtype=args.get("crop_subtype") or "any",
+            preferred_varieties=args.get("varieties") or [],
+            preferred_districts=[d.strip() for d in str(args.get("procurement_area") or buyer.district).split(",") if d.strip()],
+            required_quantity=float(req_qty) if req_qty is not None else None,
+            quantity_unit=unit,
+            max_qty_kg=float(convert_to_kg(req_qty, unit)) if req_qty is not None else 50000,
+            max_price_per_kg=float(args["max_price_per_kg"]) if args.get("max_price_per_kg") is not None else None,
+            quality_requirement=args.get("quality_requirement") or "",
+            transport_preference=args.get("transport_preference") or "",
+        )
+        pl = BuyerPurchasingProfilePayload(
+            procurement_area=args.get("procurement_area") or buyer.procurement_area,
+            quality_requirement=args.get("quality_requirement") or buyer.quality_requirement,
+            transport_preference=args.get("transport_preference") or buyer.transport_preference,
+            is_available=bool(args.get("is_available", True)),
+            preferences=[pref],
+        )
+        updated_buyer = apply_buyer_purchasing_profile(db, buyer, pl, actor or buyer.profile)
+        events.append({"scope": "dashboard", "event": "buyer.preferences.updated", "data": {"buyer_id": updated_buyer.id, "business_name": updated_buyer.business_name}})
+        return {"status": "purchasing_profile_saved", "profile": serialize_purchasing_profile(updated_buyer)}, events
+
+    if name == "get_incoming_farmer_proposals":
+        from app.models import Proposal
+        from app.api.routes_matching import serialize_proposal
+        buyer_id = ctx.get("buyer_id") or (actor.buyer.id if actor and actor.buyer else None)
+        if not buyer_id:
+            return {"error": "No buyer profile associated with this session."}, events
+        rows = db.scalars(
+            select(Proposal).where(Proposal.buyer_id == buyer_id).order_by(Proposal.created_at.desc()).limit(20)
+        ).all()
+        return {"count": len(rows), "proposals": [serialize_proposal(p, db) for p in rows]}, events
 
     return {"error": f"Unknown tool '{name}'."}, events

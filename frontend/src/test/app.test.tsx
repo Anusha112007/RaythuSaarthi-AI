@@ -45,8 +45,8 @@ describe('RythuBid AI frontend core', () => {
         </MemoryRouter>
       </AppProvider>
     );
-    expect(screen.getByText(/Farmer \(Tenali Teja Chilli\)/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByText(/Farmer \(Tenali Teja Chilli\)/i));
+    expect(screen.getByText(/Farmer \(Venkata Rao\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Farmer \(Venkata Rao\)/i));
     const input = screen.getByPlaceholderText(/farmer@rythusaarathi\.demo/i) as HTMLInputElement;
     expect(input.value).toBe('farmer@rythusaarathi.demo');
   });

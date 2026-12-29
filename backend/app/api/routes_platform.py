@@ -483,7 +483,7 @@ async def tool_submit_bid(
     buyer = db.get(Buyer, body.get("buyer_id"))
     if not auction or not buyer:
         raise HTTPException(status_code=404, detail="Auction or buyer not found.")
-    if buyer.verification_status != "approved":
+    if settings.require_buyer_verification and buyer.verification_status != "approved":
         raise HTTPException(status_code=403, detail="Only approved buyers can submit bids.")
     gross, net = calculate_bid_totals(
         body["offered_price_per_kg"],

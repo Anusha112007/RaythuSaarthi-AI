@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ExternalLink,
@@ -35,7 +35,8 @@ interface ToolCallItem {
 
 export const VoiceAgentStudio: React.FC = () => {
   const { auctionId, buyerId } = useParams();
-  const isBuyerMode = Boolean(auctionId && buyerId);
+  const [searchParams] = useSearchParams();
+  const isBuyerMode = Boolean((auctionId && buyerId) || searchParams.get('role') === 'buyer');
   const { user, pushToast, lastWsEvent, wsConnected, wsReconnectCount, savedFarmerSessionId, setSavedFarmerSessionId } = useApp();
 
   const [language, setLanguage] = useState<'te' | 'en'>('te');
@@ -55,7 +56,7 @@ export const VoiceAgentStudio: React.FC = () => {
   const [auctionData, setAuctionData] = useState<any>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
-  const [fallbackInput, setFallbackInput] = useState('');
+  const [fallbackInput, setFallbackInput] = useState(searchParams.get('prompt') || '');
   const pendingAnnouncementsRef = useRef<string[]>([]);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -291,7 +292,7 @@ export const VoiceAgentStudio: React.FC = () => {
           mode,
           farmer_id: user?.farmer?.id || null,
           auction_id: auctionId || null,
-          buyer_id: buyerId || null,
+          buyer_id: buyerId || user?.buyer?.id || null,
           speak_greeting: true,
           resume_if_active: !forceNew,
           force_new: forceNew,

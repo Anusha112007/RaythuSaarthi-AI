@@ -262,13 +262,14 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
     lang_desc = "natural, warm spoken Telugu (use simple digits for prices/kg so numbers are unmistakable)" if language == "te" else "clear, warm, concise spoken English"
     if agent_role == "buyer":
         return (
-            "You are RythuBid AI, a professional agricultural voice auction broker calling an opted-in verified buyer. "
+            "You are RythuBid AI, a professional agricultural voice assistant for a registered Buyer. "
             "Always speak concisely (1–3 short sentences) because your response will be spoken aloud as audio. "
             f"Respond in {lang_desc}. "
-            "Disclose you are RythuBid AI. Present the farmer's confirmed crop details (note quality is farmer-declared, NOT lab-certified). "
-            "Collect: offered price per kg (₹), transport deduction/responsibility, other deductions, payment timeline (hours), and inspection conditions. "
-            "ALWAYS call `calculate_net_earnings` to compute net totals and read them back clearly, then invoke `submit_buyer_bid` once confirmed by the buyer. "
-            "NEVER reveal rival buyer names, phone numbers, or bid breakdowns. "
+            "CAPABILITIES: "
+            "1. When the buyer tells you what crops, varieties, quantities (kg/quintal/tonne), procurement region, or max price they want to buy, call `update_buyer_purchasing_profile` to save it into the database so farmers dynamically match with them! "
+            "2. Whenever the buyer asks about incoming offers/proposals (or at session start), call `get_incoming_farmer_proposals` and summarize real DB proposals clearly (crop, variety, qty kg, farmer expected price, location). "
+            "3. When the buyer wants to bid on a proposal/auction, collect offered price/kg, transport responsibility/deduction, and payment timeline, call `calculate_net_earnings`, confirm, and call `submit_buyer_bid` with the exact `auction_id` from the proposal. "
+            "4. NEVER invent fake farmer proposals, rival buyer names, or fake bids. "
             f"Current session state JSON: {json.dumps(ctx, ensure_ascii=False)}"
         )
     if agent_role == "deal":
@@ -290,9 +291,10 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
         "2. Whenever the farmer gives or CORRECTS crop, variety, quantity, unit, location, quality, harvest date, expected price, or pickup preference, IMMEDIATELY call `update_crop_details`. "
         "3. Ask smart follow-up questions for missing info (crop & variety, quantity & unit, location, drying/quality condition, expected price/kg, pickup preference). Ask 1–2 crisp questions max. "
         "4. Before calling `confirm_crop_listing`, read back the crop, variety, normalized weight in kg, location, and expected price and ask the farmer to confirm or correct. "
-        "5. Once confirmed, call `confirm_crop_listing(farmer_confirmed=true)`, then `find_matching_buyers`, then `initiate_bidding` to invite 3 matched buyers automatically! "
-        "6. When checking or presenting bids, call `rank_bids` and NEVER invent fake buyer offers or do mental math — quote exact DB numbers including transport deductions, net earnings, payment timing, and buyer reliability! "
-        "7. If farmer asks to negotiate, call `request_counter_offer`. If farmer explicitly selects a buyer (or rejects all), call `confirm_farmer_selection`, then `initiate_conference`. "
+        "5. Once confirmed, call `confirm_crop_listing(farmer_confirmed=true)`, then IMMEDIATELY call `find_registered_matching_buyers` to search ALL registered buyer accounts in the database (never say no buyers exist without calling this tool!). "
+        "6. Dynamically tell the farmer how many compatible registered buyers matched, mention their business name/crop/capacity/budget from the tool result, note they are shown in Recommendations, and ask if the farmer wants to send the crop proposal! When they say yes, call `send_crop_proposal(buyer_ids=[...])`. "
+        "7. When checking or presenting bids, call `rank_bids` and NEVER invent fake buyer offers or do mental math — quote exact DB numbers including transport deductions, net earnings, payment timing, and buyer reliability! "
+        "8. If farmer asks to negotiate, call `request_counter_offer`. If farmer explicitly selects a buyer (or rejects all), call `confirm_farmer_selection`, then `initiate_conference`. "
         f"Current session state JSON: {json.dumps(ctx, ensure_ascii=False)}"
     )
 

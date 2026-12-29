@@ -186,9 +186,30 @@ def _build_contextual_greeting(sess: VoiceSession, bundle: dict[str, Any]) -> st
     )
 
 
-def _initial_greeting(role: str, language: str, ctx: dict[str, Any]) -> str:
+def _initial_greeting(role: str, language: str, ctx: dict[str, Any], db: Session | None = None) -> str:
     if role == "buyer":
-        crop = ctx.get("lot_summary") or "crop lot"
+        crop = ctx.get("lot_summary")
+        if not crop and db is not None and ctx.get("buyer_id"):
+            from app.models import Proposal
+            latest_prop = db.scalar(
+                select(Proposal)
+                .where(Proposal.buyer_id == ctx["buyer_id"], Proposal.status.in_(["sent", "viewed"]))
+                .order_by(desc(Proposal.created_at))
+                .limit(1)
+            )
+            if latest_prop and latest_prop.lot:
+                lot = latest_prop.lot
+                return (
+                    f"నమస్కారం! మీ కొనుగోలు అవసరాలకు సరిపోయే రైతు ప్రతిపాదన వచ్చింది. రైతు దగ్గర {float(lot.quantity_kg):,.0f} కిలోల {lot.variety_name} ({lot.crop.name_en}) ఉంది. మీరు ధర ఇవ్వాలనుకుంటున్నారా?"
+                    if language == "te"
+                    else f"Hello! You have an incoming farmer proposal matching your requirements: {float(lot.quantity_kg):,.0f} kg of {lot.variety_name} ({lot.crop.name_en}) in {lot.village}. Would you like to submit an offer?"
+                )
+            return (
+                "నమస్కారం! నేను రైతుబిడ్ ఏఐ బయ్యర్ సహాయకుడిని. మీకు ఏ పంట, ఎంత పరిమాణం, ఎంత ధర వరకు కావాలో చెప్పండి — నేను మీ కొనుగోలు ప్రొఫైల్‌లో సేవ్ చేస్తాను."
+                if language == "te"
+                else "Hello! I am RythuBid AI for buyers. Tell me which crop, variety, quantity, region, and maximum price you want to purchase, and I will save it to your profile."
+            )
+        crop = crop or "crop lot"
         return (
             f"నమస్కారం! నేను రైతుబిడ్ ఏఐ వాయిస్ బ్రోకర్‌ని. {crop} వేలం కోసం అందుబాటులో ఉంది. మీరు కిలోకి ఎంత ధరకు కొనుగోలు చేయగలరు?"
             if language == "te"
@@ -262,6 +283,38 @@ async def get_active_farmer_session(
     }
 
 
+@router.get("/buyer/active-session")
+async def get_active_buyer_session(
+    buyer_id: str | None = Query(default=None),
+    profile: Profile | None = Depends(get_optional_profile),
+    db: Session = Depends(get_db),
+):
+    from app.models import Proposal
+    from app.api.routes_matching import serialize_proposal, serialize_purchasing_profile
+    target_buyer_id = (profile.buyer.id if (profile and profile.buyer) else None) or buyer_id
+    if not target_buyer_id:
+        return {"found": False, "proposals": []}
+    buyer = db.get(Buyer, target_buyer_id)
+    if not buyer:
+        return {"found": False, "proposals": []}
+    sess = db.scalar(
+        select(VoiceSession)
+        .where(VoiceSession.agent_role == "buyer", VoiceSession.buyer_id == buyer.id)
+        .order_by(desc(VoiceSession.last_activity_at), desc(VoiceSession.started_at))
+        .limit(1)
+    )
+    props = db.scalars(
+        select(Proposal).where(Proposal.buyer_id == buyer.id).order_by(desc(Proposal.created_at)).limit(20)
+    ).all()
+    return {
+        "found": bool(sess),
+        "session_id": sess.id if sess else None,
+        "purchasing_profile": serialize_purchasing_profile(buyer),
+        "proposals": [serialize_proposal(p, db) for p in props],
+        "transcript": (sess.transcript or []) if sess else [],
+    }
+
+
 @router.post("/session")
 async def create_voice_session(
     payload: CreateVoiceSessionReq,
@@ -314,7 +367,7 @@ async def create_voice_session(
             ctx["conference_room"] = f"rythubid-deal-{d.deal_token_code}"
 
     room = ctx.get("conference_room") or f"rythubid-{payload.agent_role}-{secrets.token_hex(4)}"
-    greeting = _initial_greeting(payload.agent_role, payload.language, ctx)
+    greeting = _initial_greeting(payload.agent_role, payload.language, ctx, db=db)
     sess = VoiceSession(
         session_code=generate_code("RB"),
         profile_id=profile.id if profile else None,

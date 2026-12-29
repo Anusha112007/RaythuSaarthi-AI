@@ -108,6 +108,11 @@ class Buyer(Base):
     verification_status: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     call_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     is_available: Mapped[bool] = mapped_column(Boolean, default=True)
+    profile_completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    procurement_area: Mapped[str] = mapped_column(String(200), default="")
+    quality_requirement: Mapped[str] = mapped_column(String(200), default="Standard physical quality check")
+    transport_preference: Mapped[str] = mapped_column(String(80), default="buyer_pickup")
+    payment_preference: Mapped[str] = mapped_column(String(80), default="Bank Transfer / NEFT")
     reliability_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("80.00"))
     completed_deals_count: Mapped[int] = mapped_column(Integer, default=0)
     cancelled_deals_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -126,10 +131,18 @@ class BuyerPreference(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
     crop_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    crop_slug: Mapped[str] = mapped_column(String(60), default="")
+    crop_subtype: Mapped[str] = mapped_column(String(40), default="any")  # any | dried_red | fresh_green
     preferred_varieties: Mapped[list] = mapped_column(JSON, default=list)
     preferred_districts: Mapped[list] = mapped_column(JSON, default=list)
+    required_qty_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     min_qty_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("100.00"))
     max_qty_kg: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("50000.00"))
+    remaining_capacity_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    min_price_per_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    max_price_per_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    quality_requirement: Mapped[str] = mapped_column(String(200), default="")
+    transport_preference: Mapped[str] = mapped_column(String(80), default="")
     preferred_payment_hours: Mapped[int] = mapped_column(Integer, default=48)
     max_transport_radius_km: Mapped[int] = mapped_column(Integer, default=150)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
@@ -205,6 +218,9 @@ class CropLot(Base):
     declared_moisture_pct: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     quality_notes: Mapped[str] = mapped_column(Text, default="")
     expected_price_per_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    crop_subtype: Mapped[str] = mapped_column(String(40), default="any")
+    allow_partial: Mapped[bool] = mapped_column(Boolean, default=False)
+    transport_preference: Mapped[str] = mapped_column(String(80), default="buyer_pickup")
     preferred_payment_timing: Mapped[str] = mapped_column(String(60), default="Within 48 hours")
     available_from: Mapped[date | None] = mapped_column(Date, nullable=True)
     available_until: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -648,3 +664,27 @@ class ConferenceMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
 
     conference: Mapped[ConferenceRoom] = relationship("ConferenceRoom", back_populates="messages")
+
+
+class Proposal(Base):
+    __tablename__ = "proposals"
+    __table_args__ = (UniqueConstraint("lot_id", "buyer_id", name="uq_proposal_lot_buyer"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    proposal_code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False, index=True)
+    lot_id: Mapped[str] = mapped_column(ForeignKey("crop_lots.id", ondelete="CASCADE"), nullable=False, index=True)
+    auction_id: Mapped[str | None] = mapped_column(ForeignKey("auctions.id", ondelete="SET NULL"), nullable=True, index=True)
+    farmer_id: Mapped[str] = mapped_column(ForeignKey("farmers.id", ondelete="CASCADE"), nullable=False, index=True)
+    buyer_id: Mapped[str] = mapped_column(ForeignKey("buyers.id", ondelete="CASCADE"), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="sent", index=True)  # sent|viewed|bid_submitted|declined|accepted
+    message: Mapped[str] = mapped_column(Text, default="")
+    match_score: Mapped[Decimal] = mapped_column(Numeric(5, 2), default=Decimal("0.00"))
+    match_reasons: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    lot: Mapped[CropLot] = relationship("CropLot", lazy="joined")
+    auction: Mapped[Auction | None] = relationship("Auction", lazy="joined")
+    farmer: Mapped[Farmer] = relationship("Farmer", lazy="joined")
+    buyer: Mapped[Buyer] = relationship("Buyer", lazy="joined")

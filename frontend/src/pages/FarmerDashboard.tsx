@@ -15,6 +15,7 @@ import {
 import { DashboardLayout, NavItem } from '../layouts/DashboardLayout';
 import { Button, Card, EmptyState, Modal, SkeletonRow, StatCard, StatusBadge } from '../components/UI';
 import { CallRequestsPanel } from '../components/CallRequestsPanel';
+import { RecommendationsPanel } from '../components/RecommendationsPanel';
 import { useApp } from '../contexts/AppContext';
 import { apiFetch, downloadPdfWithAuth, formatINR, formatKg } from '../services/api';
 import { Auction, BidRanking, CropInfo, CropLot, Deal } from '../types';
@@ -254,6 +255,8 @@ export const FarmerDashboard: React.FC = () => {
               </div>
 
               <CallRequestsPanel role="farmer" />
+
+              <RecommendationsPanel lots={lots} onProposalSent={loadAll} />
 
               <div className="grid gap-4 md:grid-cols-2">
                 <Card className="flex flex-col justify-between bg-forest text-white dark:bg-forest">

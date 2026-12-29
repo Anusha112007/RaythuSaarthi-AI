@@ -92,10 +92,12 @@ def match_buyers_for_lot(
     Evaluates: verification_status, call_opt_in, availability, crop/variety preference,
     district/state region, quantity range, and historical reliability score.
     """
+    from app.config import settings
     query = select(Buyer).where(
-        Buyer.verification_status == "approved",
         Buyer.is_available.is_(True),
     )
+    if settings.require_buyer_verification:
+        query = query.where(Buyer.verification_status == "approved")
     if require_opt_in:
         query = query.where(Buyer.call_opt_in.is_(True))
 

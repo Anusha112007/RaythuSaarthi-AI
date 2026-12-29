@@ -55,6 +55,9 @@ class Settings:
     auction_default_duration_hours: int = field(
         default_factory=lambda: int(os.getenv("AUCTION_DEFAULT_DURATION_HOURS", "24"))
     )
+    require_buyer_verification: bool = field(
+        default_factory=lambda: os.getenv("REQUIRE_BUYER_VERIFICATION", "false").lower() == "true"
+    )
     voice_service_token: str = field(
         default_factory=lambda: os.getenv("VOICE_SERVICE_TOKEN", "rs-local-voice-token")
     )

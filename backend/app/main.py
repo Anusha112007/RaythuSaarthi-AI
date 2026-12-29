@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.routes_auctions import router as auctions_router
 from app.api.routes_auth import router as auth_router
 from app.api.routes_conference import router as conference_router
+from app.api.routes_matching import router as matching_router
 from app.api.routes_platform import router as platform_router
 from app.api.routes_voice import router as voice_router
 from app.config import settings
@@ -92,6 +93,7 @@ app.mount("/uploads", StaticFiles(directory=str(settings.upload_dir)), name="upl
 app.include_router(auth_router)
 app.include_router(auctions_router)
 app.include_router(conference_router)
+app.include_router(matching_router)
 app.include_router(platform_router)
 app.include_router(voice_router)
 
