@@ -151,6 +151,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       method: 'POST',
       body: JSON.stringify({ identifier, password }),
     });
+    // Clear any prior user's cached voice session ID before switching account
+    localStorage.removeItem('rs_farmer_session_id');
+    setSavedFarmerSessionIdState(null);
     setToken(res.access_token);
     setUser(res.user);
     return res.user;
@@ -161,6 +164,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    // New accounts must ALWAYS start with a completely clean session (never inherit prior user data)
+    localStorage.removeItem('rs_farmer_session_id');
+    setSavedFarmerSessionIdState(null);
     setToken(res.access_token);
     setUser(res.user);
     return res.user;
@@ -172,6 +178,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // ignore logout network errors
     }
+    localStorage.removeItem('rs_farmer_session_id');
+    setSavedFarmerSessionIdState(null);
     setToken(null);
     setUser(null);
   }, []);

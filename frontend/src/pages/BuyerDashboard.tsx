@@ -238,8 +238,16 @@ export const BuyerDashboard: React.FC = () => {
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard label="Verification" value={buyer?.verification_status.toUpperCase() || '—'} icon={<ShieldCheck className="h-5 w-5" />} />
-                <StatCard label="Reliability Score" value={`${buyer?.reliability_score || 0}/100`} icon={<CheckCircle2 className="h-5 w-5" />} />
-                <StatCard label="Eligible Auctions" value={auctions.length} icon={<Gavel className="h-5 w-5" />} accent="amber" />
+                <StatCard
+                  label="Reliability Score"
+                  value={
+                    buyer && (buyer.completed_deals_count > 0 || buyer.cancelled_deals_count > 0)
+                      ? `${buyer.reliability_score}/100`
+                      : 'NEW'
+                  }
+                  icon={<CheckCircle2 className="h-5 w-5" />}
+                />
+                <StatCard label="Your Auctions" value={auctions.length} icon={<Gavel className="h-5 w-5" />} accent="amber" />
                 <StatCard label="Completed Deals" value={buyer?.completed_deals_count || 0} icon={<ClipboardCheck className="h-5 w-5" />} />
               </div>
               <CallRequestsPanel role="buyer" />
@@ -263,7 +271,9 @@ export const BuyerDashboard: React.FC = () => {
                 </div>
                 <div className="mt-4 space-y-3">
                   {auctions.length === 0 ? (
-                    <p className="text-sm text-slate-500">No eligible auctions available yet.</p>
+                    <p className="rounded-xl bg-canvas p-4 text-sm text-slate-600 dark:bg-[#0e1714] dark:text-slate-300">
+                      No farmer invitations or auctions yet for your account. Once a matching farmer sends you a proposal (based on your Purchasing Profile), it will appear right here.
+                    </p>
                   ) : (
                     auctions.map((a) => (
                       <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sage-light/70 bg-canvas p-3.5 dark:border-emerald-900 dark:bg-[#0e1714]">

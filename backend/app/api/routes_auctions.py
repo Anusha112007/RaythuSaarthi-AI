@@ -79,7 +79,18 @@ def list_auctions(
     elif role == "buyer":
         if not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved"):
             return []
-        q = q.where(Auction.status.in_(["OPEN", "COLLECTING_BIDS", "COUNTER_BIDDING", "AWAITING_FARMER_SELECTION", "BUYER_SELECTED", "CLOSED"]))
+        from app.models import Proposal
+        bid_id_buyer = profile.buyer.id
+        part_ids = select(AuctionParticipant.auction_id).where(AuctionParticipant.buyer_id == bid_id_buyer)
+        prop_ids = select(Proposal.auction_id).where(Proposal.buyer_id == bid_id_buyer, Proposal.auction_id.is_not(None))
+        bid_auc_ids = select(Bid.auction_id).where(Bid.buyer_id == bid_id_buyer)
+        deal_auc_ids = select(Deal.auction_id).where(Deal.buyer_id == bid_id_buyer)
+        q = q.where(
+            Auction.id.in_(part_ids)
+            | Auction.id.in_(prop_ids)
+            | Auction.id.in_(bid_auc_ids)
+            | Auction.id.in_(deal_auc_ids)
+        )
     elif role == "fpo_coordinator" and profile.coordinator:
         q = q.join(CropLot).where(CropLot.coordinator_id == profile.coordinator.id)
     if status_filter:

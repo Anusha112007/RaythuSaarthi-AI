@@ -450,7 +450,11 @@ def list_lots(
     elif role == "buyer":
         if not profile.buyer or (settings.require_buyer_verification and profile.buyer.verification_status != "approved"):
             return []
-        q = q.where(CropLot.status.in_(["confirmed", "in_auction"]))
+        from app.models import Auction, AuctionParticipant, Proposal
+        b_id = profile.buyer.id
+        prop_lot_ids = select(Proposal.lot_id).where(Proposal.buyer_id == b_id)
+        part_lot_ids = select(Auction.lot_id).join(AuctionParticipant, AuctionParticipant.auction_id == Auction.id).where(AuctionParticipant.buyer_id == b_id)
+        q = q.where(CropLot.id.in_(prop_lot_ids) | CropLot.id.in_(part_lot_ids))
     if status_filter:
         q = q.where(CropLot.status == status_filter)
     lots = db.scalars(q.order_by(CropLot.created_at.desc())).all()
