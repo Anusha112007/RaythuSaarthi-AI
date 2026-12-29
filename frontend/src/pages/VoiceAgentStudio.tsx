@@ -102,7 +102,8 @@ export const VoiceAgentStudio: React.FC = () => {
   const rafRef = useRef<number | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
-  const ttsAnalyserConnectedRef = useRef(false);
+  const audioUnlockedRef = useRef(false);
+  const waveTimerRef = useRef<number | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -114,7 +115,34 @@ export const VoiceAgentStudio: React.FC = () => {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    if (waveTimerRef.current) {
+      window.clearInterval(waveTimerRef.current);
+      waveTimerRef.current = null;
+    }
     setAudioLevel(0);
+  };
+
+  // Unlock HTML5 <audio> playback on first user gesture (required on iOS Safari & installed PWAs).
+  const unlockAudioPlayback = () => {
+    if (audioUnlockedRef.current) return;
+    const el = ttsAudioRef.current;
+    if (!el) return;
+    try {
+      // Tiny valid 1-sample silent WAV to satisfy mobile browser autoplay unlock
+      el.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      el.volume = 1;
+      el.muted = false;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+          audioUnlockedRef.current = true;
+        }).catch(() => {});
+      }
+    } catch {
+      // ignore unlock errors
+    }
   };
 
   const cleanupMedia = useCallback(() => {
@@ -229,57 +257,93 @@ export const VoiceAgentStudio: React.FC = () => {
         setStage(afterStage);
         return;
       }
+      // Pause any active mic recorder so AI speaker output is never transcribed back as user speech.
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+        micStreamRef.current?.getTracks().forEach((t) => t.stop());
+        setRecording(false);
+      }
+      stopMeter();
+
       if (tts?.audio_base64 && ttsAudioRef.current) {
         try {
-          setEngines((prev) => ({ ...prev, tts: tts.engine || 'tts' }));
+          setEngines((prev) => ({ ...prev, tts: tts.engine || 'server_tts' }));
           const audioEl = ttsAudioRef.current;
-          audioEl.src = `data:${tts.mime_type || 'audio/wav'};base64,${tts.audio_base64}`;
+          audioEl.pause();
+          audioEl.muted = false;
+          audioEl.volume = 1;
+          audioEl.src = `data:${tts.mime_type || 'audio/mpeg'};base64,${tts.audio_base64}`;
+          audioEl.currentTime = 0;
           setStage('speaking');
-          const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-          if (AudioCtx && !ttsAnalyserConnectedRef.current) {
-            const ctx = audioCtxRef.current || new AudioCtx();
-            audioCtxRef.current = ctx;
-            const analyser = ctx.createAnalyser();
-            analyser.fftSize = 256;
-            const mediaSrc = ctx.createMediaElementSource(audioEl);
-            mediaSrc.connect(analyser);
-            analyser.connect(ctx.destination);
-            ttsAnalyserConnectedRef.current = true;
-            const buf = new Uint8Array(analyser.frequencyBinCount);
-            const loop = () => {
-              if (!audioEl.paused && !audioEl.ended) {
-                analyser.getByteTimeDomainData(buf);
-                let sum = 0;
-                for (let i = 0; i < buf.length; i++) {
-                  const v = (buf[i] - 128) / 128;
-                  sum += v * v;
-                }
-                setAudioLevel(Math.min(1, Math.sqrt(sum / buf.length) * 3.5));
-                rafRef.current = requestAnimationFrame(loop);
-              }
-            };
-            audioEl.onplay = () => {
-              if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-              loop();
-            };
-          } else {
-            audioEl.onplay = () => setAudioLevel(0.35);
-          }
-          audioEl.onended = () => { stopMeter(); setStage(afterStage); };
-          audioEl.onerror = () => { stopMeter(); setStage(afterStage); };
+
+          let step = 0;
+          const startPulse = () => {
+            if (waveTimerRef.current) window.clearInterval(waveTimerRef.current);
+            waveTimerRef.current = window.setInterval(() => {
+              step += 1;
+              setAudioLevel(0.28 + Math.abs(Math.sin(step * 0.7)) * 0.48);
+            }, 90);
+          };
+
+          audioEl.onplay = () => startPulse();
+          audioEl.onended = () => {
+            stopMeter();
+            setStage(afterStage);
+          };
+          audioEl.onerror = () => {
+            stopMeter();
+            setErrorMsg(
+              language === 'te'
+                ? 'ఆడియో ప్లే చేయలేకపోయాము. మళ్ళీ మాట్లాడటానికి బటన్ నొక్కండి.'
+                : 'Audio playback error. Please tap the button to retry.'
+            );
+            setStage(afterStage);
+          };
+
+          // Play directly through HTML5 <audio> (NOT trapped in a suspended AudioContext!).
           await audioEl.play();
+          audioUnlockedRef.current = true;
           return;
-        } catch {
+        } catch (err: any) {
           stopMeter();
+          const msg =
+            language === 'te'
+              ? 'బ్రౌజర్ ఆటోప్లే ఆడియోను ఆపింది. దయచేసి స్పీకర్ లేదా మైక్ బటన్ నొక్కండి.'
+              : `Audio autoplay blocked (${err?.message || 'tap to allow audio'}). Tap the speaker or mic button to resume.`;
+          setErrorMsg(msg);
+          setStage(afterStage);
+          return;
         }
       }
+
+      // Honest browser Web Speech fallback (only when server TTS is unavailable)
       if ('speechSynthesis' in window && fallbackText) {
+        const wantPrefix = language === 'te' ? 'te' : 'en';
+        const voices = window.speechSynthesis.getVoices();
+        const match =
+          voices.find((v) => v.lang.toLowerCase() === (language === 'te' ? 'te-in' : 'en-in')) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(wantPrefix));
+        if (language === 'te' && !match) {
+          setErrorMsg('Server Telugu TTS is temporarily unavailable and this device has no Telugu OS voice installed.');
+          setStage(afterStage);
+          return;
+        }
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.resume();
         setStage('speaking');
-        setAudioLevel(0.3);
+        setAudioLevel(0.35);
         const u = new SpeechSynthesisUtterance(fallbackText);
         u.lang = language === 'te' ? 'te-IN' : 'en-IN';
-        u.onend = () => { stopMeter(); setStage(afterStage); };
-        u.onerror = () => { stopMeter(); setStage(afterStage); };
+        if (match) u.voice = match;
+        u.rate = 0.96;
+        u.onend = () => {
+          stopMeter();
+          setStage(afterStage);
+        };
+        u.onerror = () => {
+          stopMeter();
+          setStage(afterStage);
+        };
         window.speechSynthesis.speak(u);
       } else {
         setStage(afterStage);
@@ -289,6 +353,7 @@ export const VoiceAgentStudio: React.FC = () => {
   );
 
   const startConversation = async (forceNew = false) => {
+    unlockAudioPlayback();
     setErrorMsg('');
     if (forceNew) {
       setToolLog([]);
@@ -388,6 +453,7 @@ export const VoiceAgentStudio: React.FC = () => {
   };
 
   const toggleRecording = async () => {
+    unlockAudioPlayback();
     if (!sessionId) {
       await startConversation(false);
       return;
@@ -551,7 +617,7 @@ export const VoiceAgentStudio: React.FC = () => {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FFF9EC] text-[#283B2A]">
-      <audio ref={ttsAudioRef} className="hidden" />
+      <audio ref={ttsAudioRef} playsInline preload="auto" className="hidden" />
 
       {/* MINIMAL, BRIGHT, CHARACTER-FIRST HEADER */}
       <header className="sticky top-0 z-30 border-b-2 border-[#D4E3C3] bg-white/95 backdrop-blur-sm">

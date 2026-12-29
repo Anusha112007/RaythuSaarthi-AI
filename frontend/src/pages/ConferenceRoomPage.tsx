@@ -293,8 +293,20 @@ export const ConferenceRoomPage: React.FC = () => {
       }
 
       if ('speechSynthesis' in window) {
+        const wantPrefix = language === 'te' ? 'te' : 'en';
+        const voices = window.speechSynthesis.getVoices();
+        const match =
+          voices.find((v) => v.lang.toLowerCase() === (language === 'te' ? 'te-in' : 'en-in')) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith(wantPrefix));
+        if (language === 'te' && !match) {
+          setDiag((d) => ({ ...d, ttsStatus: 'no Telugu OS voice installed (server TTS unavailable)' }));
+          return;
+        }
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.resume();
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = language === 'te' ? 'te-IN' : 'en-IN';
+        if (match) utter.voice = match;
         utter.rate = 0.96;
         utter.onstart = () => {
           setAiSpeaking(true);
@@ -770,7 +782,7 @@ export const ConferenceRoomPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#FFF9EC] text-[#283B2A]">
       <div ref={remoteAudioBoxRef} className="hidden" />
-      <audio ref={ttsAudioRef} className="hidden" />
+      <audio ref={ttsAudioRef} playsInline preload="auto" className="hidden" />
 
       {/* Bright Friendly Top Bar */}
       <header className="sticky top-0 z-30 border-b-2 border-[#D4E3C3] bg-white">

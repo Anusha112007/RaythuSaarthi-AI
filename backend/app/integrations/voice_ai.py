@@ -220,7 +220,7 @@ async def synthesize_speech(text: str, language_code: str = "te-IN") -> dict[str
                 )
                 if resp.status_code == 429:
                     _gemini_tts_cooldown_until = time.monotonic() + 300.0
-                    logger.warning("Gemini TTS quota reached (429); cooling down for 5 min and using browser voice fallback.")
+                    logger.warning("Gemini TTS quota reached (429); cooling down for 5 min and switching to Edge Neural TTS.")
                 elif resp.status_code == 200:
                     data = resp.json()
                     parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
@@ -249,6 +249,28 @@ async def synthesize_speech(text: str, language_code: str = "te-IN") -> dict[str
                 logger.warning("Gemini TTS %s: %s", resp.status_code, resp.text[:220])
         except Exception as exc:
             logger.warning("Gemini TTS failed: %s", exc)
+
+    # Reliable live neural TTS fallback (works in Desktop, Mobile, and Installed PWA without OS Telugu voices!)
+    try:
+        import edge_tts
+
+        is_telugu = (language_code or "").lower().startswith("te")
+        voice_name = "te-IN-ShrutiNeural" if is_telugu else "en-IN-NeerjaNeural"
+        communicate = edge_tts.Communicate(clean_text, voice=voice_name, rate="+0%")
+        audio_buf = bytearray()
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio":
+                audio_buf.extend(chunk["data"])
+        if audio_buf:
+            return {
+                "mode": "live",
+                "engine": "edge_tts",
+                "audio_base64": base64.b64encode(bytes(audio_buf)).decode("ascii"),
+                "mime_type": "audio/mpeg",
+                "model": voice_name,
+            }
+    except Exception as exc:
+        logger.warning("Edge Neural TTS fallback failed: %s", exc)
 
     return {
         "mode": "missing_credentials" if not (settings.sarvam_configured or settings.gemini_configured) else "fallback",
