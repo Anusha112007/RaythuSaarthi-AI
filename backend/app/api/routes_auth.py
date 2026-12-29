@@ -192,12 +192,18 @@ def get_me(profile: Profile = Depends(get_current_profile)):
 
 @router.get("/fpo-coordinators/public")
 def list_public_fpo_coordinators(db: Session = Depends(get_db)):
-    """Public non-sensitive list of registered FPOs so farmers can optionally link during signup."""
-    rows = db.scalars(select(FPOCoordinator).order_by(FPOCoordinator.fpo_name)).all()
+    """Public non-sensitive list of REAL registered FPOs only (never returns dummy/demo FPOs)."""
+    rows = db.scalars(
+        select(FPOCoordinator)
+        .join(Profile, FPOCoordinator.profile_id == Profile.id)
+        .where(Profile.is_demo.is_(False))
+        .order_by(FPOCoordinator.fpo_name)
+    ).all()
     return [
         {
             "id": c.id,
             "fpo_name": c.fpo_name,
+            "coordinator_name": c.profile.full_name if c.profile else "",
             "district": c.district,
             "state": c.state,
         }

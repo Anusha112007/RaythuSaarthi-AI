@@ -119,11 +119,13 @@ export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [err, setErr] = useState('');
   const [farmerType, setFarmerType] = useState<'individual' | 'fpo'>('individual');
-  const [fpoList, setFpoList] = useState<Array<{ id: string; fpo_name: string; district: string }>>([]);
-  useEffect(() => {
-    apiFetch<Array<{ id: string; fpo_name: string; district: string }>>('/api/fpo-coordinators/public')
+  const [fpoList, setFpoList] = useState<Array<{ id: string; fpo_name: string; coordinator_name?: string; district: string }>>([]);
+  const fetchRealFpos = () =>
+    apiFetch<Array<{ id: string; fpo_name: string; coordinator_name?: string; district: string }>>('/api/fpo-coordinators/public')
       .then(setFpoList)
-      .catch(() => {});
+      .catch(() => setFpoList([]));
+  useEffect(() => {
+    fetchRealFpos();
   }, []);
   const {
     register,
@@ -264,6 +266,7 @@ export const RegisterPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setFarmerType('fpo');
+                    fetchRealFpos();
                     if (fpoList.length > 0 && !watch('coordinator_id')) {
                       setValue('coordinator_id', fpoList[0].id);
                     }
@@ -280,8 +283,8 @@ export const RegisterPage: React.FC = () => {
               {farmerType === 'fpo' && (
                 <div className="mt-3">
                   {fpoList.length === 0 ? (
-                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
-                      No FPO coordinators registered yet. Register an FPO account first or choose Individual Farmer.
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
+                      No FPO registered yet.
                     </p>
                   ) : (
                     <>
@@ -295,7 +298,7 @@ export const RegisterPage: React.FC = () => {
                         <option value="">— Select FPO —</option>
                         {fpoList.map((f) => (
                           <option key={f.id} value={f.id}>
-                            {f.fpo_name} — {f.district}
+                            {f.fpo_name}{f.coordinator_name ? ` (${f.coordinator_name})` : ''} — {f.district}
                           </option>
                         ))}
                       </select>
