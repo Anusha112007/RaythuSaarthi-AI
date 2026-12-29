@@ -25,6 +25,7 @@ class RegisterRequest(BaseModel):
     business_type: str = "Trader"
     gst_number: str | None = None
     fpo_name: str | None = None
+    coordinator_id: str | None = None
     consent_granted: bool = True
     # Optional buyer purchasing profile collected at registration time
     preferred_crop: str | None = None

@@ -87,8 +87,14 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     db.flush()
 
     if payload.role == "farmer":
+        linked_coord_id = None
+        if payload.coordinator_id:
+            coord = db.get(FPOCoordinator, payload.coordinator_id)
+            if coord:
+                linked_coord_id = coord.id
         db.add(Farmer(
             profile_id=profile.id,
+            coordinator_id=linked_coord_id,
             village=payload.village,
             district=payload.district,
             state=payload.state,
@@ -182,6 +188,21 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
 @router.get("/auth/me")
 def get_me(profile: Profile = Depends(get_current_profile)):
     return serialize_profile(profile)
+
+
+@router.get("/fpo-coordinators/public")
+def list_public_fpo_coordinators(db: Session = Depends(get_db)):
+    """Public non-sensitive list of registered FPOs so farmers can optionally link during signup."""
+    rows = db.scalars(select(FPOCoordinator).order_by(FPOCoordinator.fpo_name)).all()
+    return [
+        {
+            "id": c.id,
+            "fpo_name": c.fpo_name,
+            "district": c.district,
+            "state": c.state,
+        }
+        for c in rows
+    ]
 
 
 @router.post("/auth/logout")
