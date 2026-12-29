@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -191,8 +191,9 @@ def get_me(profile: Profile = Depends(get_current_profile)):
 
 
 @router.get("/fpo-coordinators/public")
-def list_public_fpo_coordinators(db: Session = Depends(get_db)):
+def list_public_fpo_coordinators(response: Response, db: Session = Depends(get_db)):
     """Public non-sensitive list of REAL registered FPOs only (never returns dummy/demo FPOs)."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     rows = db.scalars(
         select(FPOCoordinator)
         .join(Profile, FPOCoordinator.profile_id == Profile.id)

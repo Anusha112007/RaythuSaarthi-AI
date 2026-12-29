@@ -109,6 +109,9 @@ export const LoginPage: React.FC = () => {
           New to RythuBid AI?{' '}
           <Link to="/register" className="font-bold text-forest hover:underline">Create an account</Link>
         </p>
+        <p className="mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">
+          Joining under an FPO? Open <strong>Create an account</strong> → select <strong>Farmer</strong> → <strong>Under FPO</strong>.
+        </p>
       </Card>
     </div>
   );
@@ -120,13 +123,8 @@ export const RegisterPage: React.FC = () => {
   const [err, setErr] = useState('');
   const [farmerType, setFarmerType] = useState<'individual' | 'fpo'>('individual');
   const [fpoList, setFpoList] = useState<Array<{ id: string; fpo_name: string; coordinator_name?: string; district: string }>>([]);
-  const fetchRealFpos = () =>
-    apiFetch<Array<{ id: string; fpo_name: string; coordinator_name?: string; district: string }>>('/api/fpo-coordinators/public')
-      .then(setFpoList)
-      .catch(() => setFpoList([]));
-  useEffect(() => {
-    fetchRealFpos();
-  }, []);
+  const [fpoLoading, setFpoLoading] = useState(false);
+  const [fpoError, setFpoError] = useState('');
   const {
     register,
     handleSubmit,
@@ -139,12 +137,42 @@ export const RegisterPage: React.FC = () => {
       role: 'farmer',
       preferred_language: 'te',
       district: 'Guntur',
+      coordinator_id: '',
       required_quantity_unit: 'kg',
       preferred_crop_subtype: 'any',
       consent_granted: true,
     },
   });
   const role = watch('role');
+  const selectedCoordinatorId = watch('coordinator_id') || '';
+
+  const fetchRealFpos = async (autoSelectFirst = false) => {
+    setFpoLoading(true);
+    setFpoError('');
+    try {
+      const list = await apiFetch<Array<{ id: string; fpo_name: string; coordinator_name?: string; district: string }>>(
+        `/api/fpo-coordinators/public?_t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
+      setFpoList(list);
+      if (autoSelectFirst && list.length > 0) {
+        const cur = watch('coordinator_id');
+        if (!cur || !list.some((f) => f.id === cur)) {
+          setValue('coordinator_id', list[0].id, { shouldValidate: true });
+        }
+      }
+    } catch (e: any) {
+      setFpoList([]);
+      setFpoError(e?.message || 'Could not load registered FPO list from server.');
+    } finally {
+      setFpoLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRealFpos(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onSubmit = async (vals: z.infer<typeof registerSchema>) => {
     setErr('');
@@ -266,10 +294,7 @@ export const RegisterPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setFarmerType('fpo');
-                    fetchRealFpos();
-                    if (fpoList.length > 0 && !watch('coordinator_id')) {
-                      setValue('coordinator_id', fpoList[0].id);
-                    }
+                    fetchRealFpos(true);
                   }}
                   className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
                     farmerType === 'fpo'
@@ -282,27 +307,46 @@ export const RegisterPage: React.FC = () => {
               </div>
               {farmerType === 'fpo' && (
                 <div className="mt-3">
-                  {fpoList.length === 0 ? (
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                      Select FPO / Coordinator ({fpoLoading ? 'loading...' : `${fpoList.length} registered`})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => fetchRealFpos(true)}
+                      className="text-[11px] font-bold text-forest hover:underline"
+                    >
+                      Refresh list
+                    </button>
+                  </div>
+                  {fpoLoading ? (
+                    <p className="rounded-lg border border-sage-light bg-white p-2 text-xs text-slate-500">
+                      Loading registered FPOs...
+                    </p>
+                  ) : fpoError ? (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+                      {fpoError}{' '}
+                      <button type="button" onClick={() => fetchRealFpos(true)} className="font-bold underline">
+                        Retry
+                      </button>
+                    </div>
+                  ) : fpoList.length === 0 ? (
                     <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
                       No FPO registered yet.
                     </p>
                   ) : (
-                    <>
-                      <label className="mb-1 block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300">
-                        Select FPO / Coordinator
-                      </label>
-                      <select
-                        {...register('coordinator_id')}
-                        className="w-full rounded-xl border border-sage-light bg-white px-3 py-2 text-sm font-semibold dark:border-emerald-800 dark:bg-[#0e1714]"
-                      >
-                        <option value="">— Select FPO —</option>
-                        {fpoList.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.fpo_name}{f.coordinator_name ? ` (${f.coordinator_name})` : ''} — {f.district}
-                          </option>
-                        ))}
-                      </select>
-                    </>
+                    <select
+                      value={selectedCoordinatorId}
+                      onChange={(e) => setValue('coordinator_id', e.target.value, { shouldValidate: true })}
+                      className="w-full rounded-xl border border-sage-light bg-white px-3 py-2 text-sm font-semibold dark:border-emerald-800 dark:bg-[#0e1714]"
+                    >
+                      <option value="">— Select FPO —</option>
+                      {fpoList.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.fpo_name}{f.coordinator_name ? ` (${f.coordinator_name})` : ''} — {f.district}
+                        </option>
+                      ))}
+                    </select>
                   )}
                 </div>
               )}
