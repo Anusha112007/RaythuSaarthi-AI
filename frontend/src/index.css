@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    overflow-x: hidden;
+  }
+
+  body {
+    font-family: 'Manrope', 'Inter', 'Noto Sans Telugu', system-ui, sans-serif;
+    background-color: #f8faf7;
+    color: #172522;
+    overflow-x: hidden;
+  }
+
+  .dark body {
+    background-color: #0e1714;
+    color: #edf3f0;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #166534;
+    outline-offset: 2px;
+  }
+}
+
+.telugu-text {
+  font-family: 'Noto Sans Telugu', 'Manrope', sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(132, 169, 140, 0.55);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
