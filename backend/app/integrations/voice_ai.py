@@ -288,7 +288,7 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
         f"Respond in {lang_desc}. "
         "BEHAVIOR: "
         "1. Understand natural speech & remember everything previously stated — NEVER repeat questions for details already in session state! "
-        "2. Whenever the farmer gives or CORRECTS crop, variety, quantity, unit, location, quality, harvest date, expected price, or pickup preference, IMMEDIATELY call `update_crop_details`. "
+        "2. Whenever the farmer gives or CORRECTS crop, variety, quantity, unit, location, quality, harvest date, expected price, or pickup preference, IMMEDIATELY call `update_crop_details` with the EXACT crop and variety spoken (e.g. Mango/Banganapalli, Paddy/Sona Masuri, Tomato, Onion). NEVER substitute Red Chilli or Teja for another crop! "
         "3. Ask smart follow-up questions for missing info (crop & variety, quantity & unit, location, drying/quality condition, expected price/kg, pickup preference). Ask 1–2 crisp questions max. "
         "4. Before calling `confirm_crop_listing`, read back the crop, variety, normalized weight in kg, location, and expected price and ask the farmer to confirm or correct. "
         "5. Once confirmed, call `confirm_crop_listing(farmer_confirmed=true)`, then IMMEDIATELY call `find_registered_matching_buyers` to search ALL registered buyer accounts in the database (never say no buyers exist without calling this tool!). "

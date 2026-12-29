@@ -65,9 +65,9 @@ GEMINI_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
             "type": "OBJECT",
             "properties": {
                 "farmer_name": {"type": "STRING"},
-                "crop_name": {"type": "STRING", "description": "e.g., Red Chilli, Turmeric, Cotton, Paddy, Maize, Black Gram"},
-                "crop_slug": {"type": "STRING", "description": "chilli, turmeric, cotton, paddy, maize, or black-gram"},
-                "variety_name": {"type": "STRING", "description": "e.g., Teja (S17), Guntur Sannam (334), Byadgi"},
+                "crop_name": {"type": "STRING", "description": "Exact crop spoken by the farmer in English (e.g., Mango, Tomato, Onion, Paddy, Cotton, Turmeric, Red Chilli, Maize). NEVER default to Red Chilli if the farmer said another crop."},
+                "crop_slug": {"type": "STRING", "description": "Lowercase slug matching crop_name exactly (e.g., mango, tomato, onion, paddy, cotton, turmeric, chilli, maize)."},
+                "variety_name": {"type": "STRING", "description": "Exact variety spoken by the farmer (e.g., Banganapalli, Sona Masuri, Teja (S17), Duggirala). Leave empty if not stated — NEVER default to Teja."},
                 "quantity": {"type": "NUMBER"},
                 "quantity_unit": {"type": "STRING", "description": "kg, quintal, or tonne"},
                 "location": {"type": "STRING", "description": "Village or city"},
@@ -365,13 +365,23 @@ def execute_agent_tool(
         return {"status": "session_updated", "session_code": session.session_code, "context": ctx}, events
 
     if name == "update_crop_details":
+        # Guard against LLM accidentally replacing a saved non-chilli crop with generic chilli/Teja
+        existing_lot = db.get(CropLot, ctx["lot_id"]) if ctx.get("lot_id") else None
         for k, v in args.items():
-            if v is not None and v != "":
-                ctx[k] = v
-        if args.get("crop_name") or args.get("crop_slug"):
+            if v is None or v == "":
+                continue
+            if existing_lot and k in ("crop_name", "crop_slug", "variety_name"):
+                # Keep authoritative DB lot crop unless farmer explicitly updates via a new listing
+                continue
+            ctx[k] = v
+        if not existing_lot and (args.get("crop_name") or args.get("crop_slug")):
             slug, label = _normalize_crop_slug(args.get("crop_name"), args.get("crop_slug"))
             ctx["crop_slug"] = slug
             ctx["crop_name"] = label
+        elif existing_lot and existing_lot.crop:
+            ctx["crop_slug"] = existing_lot.crop.slug
+            ctx["crop_name"] = existing_lot.crop.name_en
+            ctx["variety_name"] = existing_lot.variety_name
         if args.get("quantity") is not None:
             unit = str(args.get("quantity_unit") or ctx.get("quantity_unit") or "quintal").lower()
             try:

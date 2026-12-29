@@ -100,6 +100,23 @@ def _serialize_session_bundle(sess: VoiceSession, db: Session) -> dict[str, Any]
                     "farmer_confirmed": bool(deal.farmer_confirmed_at),
                     "buyer_confirmed": bool(deal.buyer_confirmed_at),
                 }
+    # Live dynamic registered buyer recommendations & diagnostics for confirmed lot
+    recommendations_data = None
+    lot_id = ctx.get("lot_id")
+    if lot_id:
+        from app.models import CropLot
+        from app.services.matching_engine import match_registered_buyers_detailed
+        lot_obj = db.get(CropLot, lot_id)
+        if lot_obj:
+            rec_raw = match_registered_buyers_detailed(db, lot_obj, only_approved=False, max_results=10)
+            rec_raw.pop("_matched_with_orm", None)
+            recommendations_data = rec_raw
+            # Keep extracted payload crop/variety honest with authoritative DB lot
+            if lot_obj.crop:
+                ctx["crop_name"] = lot_obj.crop.name_en
+                ctx["crop_slug"] = lot_obj.crop.slug
+                ctx["variety_name"] = lot_obj.variety_name
+
     return {
         "session_id": sess.id,
         "session_code": sess.session_code,
@@ -117,6 +134,7 @@ def _serialize_session_bundle(sess: VoiceSession, db: Session) -> dict[str, Any]
         "transcript": sess.transcript or [],
         "unread_events": sess.unread_events or [],
         "auction": auction_data,
+        "recommendations": recommendations_data,
         "deal": deal_data,
         "last_activity_at": sess.last_activity_at.isoformat() if sess.last_activity_at else None,
         "integrations": settings.public_integration_status(),

@@ -53,6 +53,7 @@ export const VoiceAgentStudio: React.FC = () => {
   const [transcript, setTranscript] = useState<TranscriptItem[]>([]);
   const [toolLog, setToolLog] = useState<ToolCallItem[]>([]);
   const [extracted, setExtracted] = useState<Record<string, any>>({});
+  const [recommendations, setRecommendations] = useState<any>(null);
   const [auctionData, setAuctionData] = useState<any>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
@@ -304,6 +305,7 @@ export const VoiceAgentStudio: React.FC = () => {
       setHasResumable(res);
       setExtracted(res.extracted || {});
       if (res.auction) setAuctionData(res.auction);
+      if (res.recommendations) setRecommendations(res.recommendations);
       setEngines({
         stt: res.integrations?.stt?.engine || 'missing',
         llm: res.integrations?.gemini?.model || 'missing',
@@ -363,6 +365,8 @@ export const VoiceAgentStudio: React.FC = () => {
       // Pull fresh auction state if created/updated
       const snap = await apiFetch(`/api/voice/session/${sessionId}`).catch(() => null);
       if (snap?.auction) setAuctionData(snap.auction);
+      if (snap?.recommendations) setRecommendations(snap.recommendations);
+      if (snap?.extracted) setExtracted(snap.extracted);
     } catch (e: any) {
       setErrorMsg(e.message || 'Voice turn failed.');
       setStage('connection_failed');
@@ -446,6 +450,8 @@ export const VoiceAgentStudio: React.FC = () => {
       await playTtsResponse(res.tts, res.reply, (res.stage as AgentStage) || 'idle');
       const snap = await apiFetch(`/api/voice/session/${sessionId}`).catch(() => null);
       if (snap?.auction) setAuctionData(snap.auction);
+      if (snap?.recommendations) setRecommendations(snap.recommendations);
+      if (snap?.extracted) setExtracted(snap.extracted);
     } catch (err: any) {
       setErrorMsg(err.message || 'Turn failed.');
       setStage('connection_failed');
@@ -636,6 +642,74 @@ export const VoiceAgentStudio: React.FC = () => {
               </Link>
             )}
           </div>
+
+          {/* Live Dynamic Registered Buyer Recommendations / Honest No-Match Card */}
+          {!isBuyerMode && recommendations && (
+            <div className="rounded-3xl border border-[#dfd9c8] bg-white p-5 dark:border-emerald-900/60 dark:bg-[#111d18]">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-forest dark:text-emerald-400">
+                  Registered Buyer Matches
+                </h2>
+                <span className="rounded-full bg-forest/10 px-2 py-0.5 text-[10px] font-bold text-forest">
+                  {recommendations.recommended_buyers?.length || 0} / {recommendations.diagnostics?.total_registered_buyers ?? 0}
+                </span>
+              </div>
+              {recommendations.recommended_buyers?.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  {recommendations.recommended_buyers.map((b: any) => (
+                    <div key={b.buyer_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sage-light/70 bg-canvas p-3 text-xs dark:border-emerald-900 dark:bg-[#0b1411]">
+                      <div className="min-w-0">
+                        <p className="font-extrabold truncate">{b.business_name}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {b.required_crop} • Cap {formatKg(b.purchase_capacity_kg)} {b.max_price_per_kg ? `• ≤ ₹${b.max_price_per_kg}/kg` : ''}
+                        </p>
+                      </div>
+                      {b.proposal_status ? (
+                        <StatusBadge status={b.proposal_status} />
+                      ) : (
+                        <Button
+                          size="sm"
+                          onClick={async () => {
+                            try {
+                              await apiFetch('/api/proposals', {
+                                method: 'POST',
+                                body: JSON.stringify({ lot_id: recommendations.lot_id, buyer_ids: [b.buyer_id] }),
+                              });
+                              pushToast(`Proposal sent to ${b.business_name}!`, 'success');
+                              const snap = sessionId ? await apiFetch(`/api/voice/session/${sessionId}`).catch(() => null) : null;
+                              if (snap?.recommendations) setRecommendations(snap.recommendations);
+                              if (snap?.auction) setAuctionData(snap.auction);
+                            } catch (err: any) {
+                              pushToast(err.message || 'Could not send proposal', 'error');
+                            }
+                          }}
+                        >
+                          Send Proposal
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                  <p className="font-bold">
+                    No registered buyer currently buys {recommendations.lot_summary?.crop_name} ({formatKg(recommendations.lot_summary?.quantity_kg || 0)}).
+                  </p>
+                  <p className="mt-1 text-[11px]">
+                    Reason: <strong>{String(recommendations.diagnostics?.no_match_reason || 'crop_mismatch').replace(/_/g, ' ')}</strong>.
+                    Checked <strong>{recommendations.diagnostics?.total_registered_buyers ?? 0}</strong> registered buyers.
+                  </p>
+                  <p className="mt-1 text-[11px]">
+                    Register a Buyer with <strong>{recommendations.lot_summary?.crop_name}</strong> in Purchasing Requirements (or edit an existing buyer&apos;s Purchasing Profile in Buyer Dashboard), then refresh.
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Link to="/register" className="font-bold text-forest underline">Register Buyer</Link>
+                    <Link to="/farmer" className="font-bold text-forest underline">Open Recommendations &amp; Diagnostics</Link>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Real Live Auction & Buyer Voice Tabs */}
           {auctionData && (
