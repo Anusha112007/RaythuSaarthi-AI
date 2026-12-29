@@ -109,12 +109,27 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         )
         db.add(farmer_obj)
         db.flush()
-        # Automatically submit verification application to the selected FPO officer — NEVER auto-verify!
-        if linked_coord_id:
+        # Automatically submit verification application to the selected FPO officer (or same-district FPO for independent farmers) — NEVER auto-verify!
+        verification_target_fpo_id = linked_coord_id
+        if not verification_target_fpo_id and payload.verification_fpo_id:
+            v_coord = db.get(FPOCoordinator, payload.verification_fpo_id)
+            if v_coord:
+                verification_target_fpo_id = v_coord.id
+        if not verification_target_fpo_id:
+            all_coords = db.scalars(select(FPOCoordinator).order_by(FPOCoordinator.created_at)).all()
+            target_dist = (payload.district or "").strip().lower()
+            matched_coord = next(
+                (c for c in all_coords if (c.district or "").strip().lower() == target_dist),
+                all_coords[0] if all_coords else None,
+            )
+            if matched_coord:
+                verification_target_fpo_id = matched_coord.id
+
+        if verification_target_fpo_id:
             create_or_update_farmer_verification_request(
                 db,
                 farmer_obj,
-                fpo_id=linked_coord_id,
+                fpo_id=verification_target_fpo_id,
                 farmer_category=farmer_obj.farmer_category,
                 crops_cultivated=farmer_obj.crops_cultivated,
                 cultivated_area_acres=payload.land_area_acres,

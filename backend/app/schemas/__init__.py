@@ -30,6 +30,7 @@ class RegisterRequest(BaseModel):
     gst_number: str | None = None
     fpo_name: str | None = None
     coordinator_id: str | None = None
+    verification_fpo_id: str | None = None
     farmer_category: Literal["owner_cultivator", "tenant_farmer", "sharecropper", "other"] = "owner_cultivator"
     crops_cultivated: list[str] | None = None
     land_area_acres: Decimal | None = Field(default=None, gt=0)
