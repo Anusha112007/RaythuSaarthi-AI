@@ -64,12 +64,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const voiceLabel =
     user?.role === 'fpo_coordinator'
-      ? 'FPO RythuBot'
+      ? 'FPO RythuSaarathi'
       : user?.role === 'buyer'
-      ? 'Buyer RythuBot'
+      ? 'Buyer RythuSaarathi'
       : lang === 'te'
-      ? 'రైతుబాట్‌తో మాట్లాడండి'
-      : 'Talk to RythuBot';
+      ? 'రైతుసారథితో మాట్లాడండి'
+      : 'Talk to RythuSaarathi';
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white text-[#283B2A] dark:bg-[#19281e] dark:text-slate-100">
@@ -183,7 +183,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 to={voiceRoute}
                 className="hidden items-center gap-1.5 rounded-2xl border-2 border-[#76B947] bg-[#E8F2DC] px-3 py-1.5 text-xs font-extrabold text-[#367C39] transition hover:bg-[#76B947] hover:text-white sm:inline-flex"
               >
-                <Mic className="h-3.5 w-3.5" /> RythuBot Voice
+                <Mic className="h-3.5 w-3.5" /> RythuSaarathi Voice
               </Link>
             )}
             <button
@@ -273,7 +273,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             className="flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-b-[3px] border-[#5A9532] bg-[#76B947] px-1 text-[10px] font-extrabold text-white"
           >
             <Mic className="h-4 w-4" />
-            <span>RythuBot</span>
+            <span>RythuSaarathi</span>
           </Link>
         )}
       </nav>

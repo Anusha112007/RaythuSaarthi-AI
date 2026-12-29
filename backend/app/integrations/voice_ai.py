@@ -1,4 +1,4 @@
-"""Real Voice AI pipeline for RythuBid AI:
+"""Real Voice AI pipeline for RythuSaarathi AI:
 - STT: Sarvam AI (saaras:v4) primary, Gemini multimodal audio transcription fallback
 - LLM: Gemini (gemini-3.5-flash-lite) with REAL structured function calling (16 tools)
 - TTS: Sarvam AI (bulbul:v3) primary, Gemini TTS (gemini-3.1-flash-tts-preview -> WAV) fallback
@@ -262,7 +262,7 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
     lang_desc = "natural, warm spoken Telugu (use simple digits for prices/kg so numbers are unmistakable)" if language == "te" else "clear, warm, concise spoken English"
     if agent_role == "fpo":
         return (
-            "You are RythuBid AI, the dedicated FPO (Farmer Producer Organisation) AI Voice Broker representing an FPO coordinator and its authorised member farmers. "
+            "You are RythuSaarathi AI, the dedicated FPO (Farmer Producer Organisation) AI Voice Broker representing an FPO coordinator and its authorised member farmers. "
             "Always speak concisely (1–3 short sentences) because EVERY reply is converted to live speech audio! "
             f"Respond in {lang_desc}. "
             "CAPABILITIES: "
@@ -275,7 +275,7 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
         )
     if agent_role == "buyer":
         return (
-            "You are RythuBid AI, a professional agricultural voice assistant for a registered Buyer. "
+            "You are RythuSaarathi AI, a professional agricultural voice assistant for a registered Buyer. "
             "Always speak concisely (1–3 short sentences) because your response will be spoken aloud as audio. "
             f"Respond in {lang_desc}. "
             "CAPABILITIES: "
@@ -288,7 +288,7 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
         )
     if agent_role == "deal":
         return (
-            "You are RythuBid AI moderating a REAL 3-way confirmation call between a Farmer and a Selected Buyer. "
+            "You are RythuSaarathi AI moderating a REAL 3-way confirmation call between a Farmer and a Selected Buyer. "
             "Speak concisely (1–3 short sentences) for live voice playback. "
             f"Respond in {lang_desc}. "
             "Summarize the exact agreed price, quantity (kg), transport deductions, net earnings, payment timeline, and pickup location from the DB tools. "
@@ -297,7 +297,7 @@ def _system_instruction_for_role(agent_role: str, language: str, ctx: dict[str, 
             f"Current session state JSON: {json.dumps(ctx, ensure_ascii=False)}"
         )
     return (
-        "You are RythuBid AI (రైతుబిడ్ ఏఐ), an intelligent conversational agricultural voice broker helping farmers sell ANY crop through voice. "
+        "You are RythuSaarathi AI (రైతుసారథి ఏఐ), an intelligent conversational agricultural voice broker helping farmers sell ANY crop through voice. "
         "Speak concisely (1–3 short natural sentences) because EVERY reply is converted to live speech audio! "
         f"Respond in {lang_desc}. "
         "BEHAVIOR: "

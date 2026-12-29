@@ -243,13 +243,13 @@ export const BuyerDashboard: React.FC = () => {
                 <div className="flex items-center gap-4">
                   <RythuBotCharacter state="greeting" variant="buyer" size="sm" className="shrink-0" />
                   <div>
-                    <span className="inline-flex rounded-full bg-[#3FA3C6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Buyer RythuBot</span>
+                    <span className="inline-flex rounded-full bg-[#3FA3C6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">Buyer RythuSaarathi</span>
                     <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">Smart Crop Procurement</h2>
-                    <p className="text-xs font-semibold text-[#5F705D]">Tell RythuBot your required crop, quantity &amp; budget to receive verified Farmer and FPO proposals.</p>
+                    <p className="text-xs font-semibold text-[#5F705D]">Tell RythuSaarathi your required crop, quantity &amp; budget to receive verified Farmer and FPO proposals.</p>
                   </div>
                 </div>
                 <Link to="/voice?role=buyer">
-                  <Button variant="blue" size="sm">Talk to Buyer RythuBot</Button>
+                  <Button variant="blue" size="sm">Talk to Buyer RythuSaarathi</Button>
                 </Link>
               </Card>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

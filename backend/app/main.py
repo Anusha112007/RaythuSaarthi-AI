@@ -52,7 +52,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="RythuBid AI API",
+    title="RythuSaarathi AI API",
     description="3-Way Intelligent Voice Auction Broker for Farmers — One Farmer. One Call. Many Buyers.",
     version="2.0.0",
     lifespan=lifespan,

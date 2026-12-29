@@ -1,4 +1,4 @@
-"""All 16 RythuBid AI Structured Agent Tools executing real backend DB & auction logic."""
+"""All 16 RythuSaarathi AI Structured Agent Tools executing real backend DB & auction logic."""
 
 from __future__ import annotations
 

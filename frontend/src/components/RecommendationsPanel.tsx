@@ -166,7 +166,7 @@ export const RecommendationsPanel: React.FC<Props> = ({ lots, onProposalSent }) 
             state="searching_buyers"
             variant="farmer"
             title="Ready to match verified buyers"
-            description="Create or confirm a crop listing (via form or RythuBot Voice) to automatically discover compatible registered buyers."
+            description="Create or confirm a crop listing (via form or RythuSaarathi Voice) to automatically discover compatible registered buyers."
           />
         </div>
       ) : recs.length === 0 ? (

@@ -785,7 +785,7 @@ export const ConferenceRoomPage: React.FC = () => {
             </Link>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display text-lg font-bold tracking-tight text-[#283B2A]">rythu<span className="text-[#76B947]">bid</span></span>
+                <span className="font-display text-lg font-bold tracking-tight text-[#283B2A]">Rythu<span className="text-[#E88B59]">Saarathi</span></span>
                 <span className="rounded-xl border-2 border-[#D4E3C3] bg-[#FFF9EC] px-2 py-0.5 font-mono text-xs font-extrabold text-[#283B2A]">
                   {conf.conference_code}
                 </span>
@@ -905,7 +905,7 @@ export const ConferenceRoomPage: React.FC = () => {
           {/* AI Broker Center Card — Animated RythuBot AI Broker wearing headset */}
           <Card className="flex flex-col items-center justify-center border-2 border-[#367C39] bg-white text-center text-[#283B2A]">
             <span className="mb-2 inline-flex items-center gap-1 rounded-full border-2 border-[#76B947] bg-[#E8F2DC] px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#367C39]">
-              <Sparkles className="h-3 w-3" /> RythuBot AI Broker
+              <Sparkles className="h-3 w-3" /> RythuSaarathi AI Broker
             </span>
             <VoiceOrb stage={aiStage} audioLevel={aiSpeaking ? 0.65 : recording ? audioLevel : 0} size="md" accent="broker" />
             <p className="mt-2 text-xs font-extrabold text-[#283B2A]">
@@ -1060,7 +1060,7 @@ export const ConferenceRoomPage: React.FC = () => {
               <div>
                 <h2 className="font-display text-base font-bold text-[#283B2A]">Shared Live Transcript</h2>
                 <p className="text-[11px] font-semibold text-[#5F705D]">
-                  Green: {sellerShort} • Sky Blue: Buyer • Terracotta: RythuBot AI Broker — persisted in DB across refreshes.
+                  Green: {sellerShort} • Sky Blue: Buyer • Terracotta: RythuSaarathi AI Broker — persisted in DB across refreshes.
                 </p>
               </div>
               <span className="rounded-full border-2 border-[#D4E3C3] bg-[#FFF9EC] px-2.5 py-0.5 text-[10px] font-extrabold text-[#283B2A]">

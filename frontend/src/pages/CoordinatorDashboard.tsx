@@ -396,7 +396,7 @@ export const CoordinatorDashboard: React.FC = () => {
                     <div className="flex items-start gap-3">
                       <RythuBotCharacter state="greeting" variant="fpo" size="sm" className="shrink-0" />
                       <div>
-                        <span className="inline-flex rounded-full bg-[#E88B59] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">FPO RythuBot</span>
+                        <span className="inline-flex rounded-full bg-[#E88B59] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">FPO RythuSaarathi</span>
                         <h2 className="mt-1 font-display text-xl font-bold text-[#283B2A]">Coordinate Your Farmers</h2>
                         <p className="mt-1 text-xs font-semibold text-[#5F705D]">Pool authorised harvests for stronger bulk prices &amp; connect with verified buyers.</p>
                       </div>
@@ -406,7 +406,7 @@ export const CoordinatorDashboard: React.FC = () => {
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Link to="/voice?role=fpo">
                       <Button variant="purple" size="sm">
-                        <Mic className="h-4 w-4" /> FPO RythuBot Voice
+                        <Mic className="h-4 w-4" /> FPO RythuSaarathi Voice
                       </Button>
                     </Link>
                     <Button variant="outline" size="sm" onClick={() => { setTab('lots'); setCreateLotOpen(true); }} disabled={farmers.length === 0}>
@@ -613,7 +613,7 @@ export const CoordinatorDashboard: React.FC = () => {
                 </div>
                 <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
                   <input type="checkbox" required checked={newFarmer.consent_granted} onChange={(e) => setNewFarmer({ ...newFarmer, consent_granted: e.target.checked })} className="mt-0.5 accent-forest" />
-                  <span>Confirmed that the farmer gave informed consent for RythuBid AI registration and Telugu voice calls.</span>
+                  <span>Confirmed that the farmer gave informed consent for RythuSaarathi AI registration and Telugu voice calls.</span>
                 </label>
                 <Button type="submit" className="w-full">Register Field Farmer</Button>
               </form>

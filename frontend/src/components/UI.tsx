@@ -3,10 +3,10 @@ import { X } from 'lucide-react';
 import { statusColor } from '../services/api';
 
 /**
- * Original RythuBid AI brand mark inspired by RythuBot:
+ * Original RythuSaarathi AI brand mark inspired by RythuBot:
  * golden-yellow farming hat with sprout + dark visor + glowing cyan eyes & friendly smile.
  */
-export const RythuBidMark: React.FC<{ className?: string; darkSurface?: boolean }> = ({
+export const RythuSaarathiMark: React.FC<{ className?: string; darkSurface?: boolean }> = ({
   className = 'h-10 w-10',
 }) => (
   <svg
@@ -36,21 +36,23 @@ export const RythuBidMark: React.FC<{ className?: string; darkSurface?: boolean 
   </svg>
 );
 
+export const RythuBidMark = RythuSaarathiMark;
+
 export const BrandLogo: React.FC<{ compact?: boolean; light?: boolean }> = ({ compact = false, light = false }) => (
   <span className="inline-flex items-center gap-2.5 select-none">
-    <RythuBidMark />
+    <RythuSaarathiMark />
     {!compact && (
       <span className="flex flex-col leading-none">
         <span className="inline-flex items-center gap-1 font-display text-[19px] font-bold tracking-tight">
           <span className={light ? 'text-white' : 'text-[#367C39]'}>
-            Rythu<span className={light ? 'text-[#F4C95D]' : 'text-[#E88B59]'}>Bid</span>
+            Rythu<span className={light ? 'text-[#F4C95D]' : 'text-[#E88B59]'}>Saarathi</span>
           </span>
           <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${light ? 'bg-[#F4C95D] text-[#283B2A]' : 'bg-[#76B947] text-white'}`}>
             AI
           </span>
         </span>
         <span className={`mt-0.5 text-[10px] font-bold tracking-wide telugu-text ${light ? 'text-white/85' : 'text-[#5F705D]'}`}>
-          రైతుబిడ్ AI • Voice Broker
+          రైతుసారథి AI • Voice Broker
         </span>
       </span>
     )}

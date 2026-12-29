@@ -17,7 +17,7 @@ export type AgentStage =
   | 'connection_failed';
 
 export const STAGE_LABELS: Record<AgentStage, { en: string; te: string }> = {
-  idle: { en: 'Tap to talk to RythuBot', te: 'రైతుబాట్‌తో మాట్లాడటానికి నొక్కండి' },
+  idle: { en: 'Tap to talk to RythuSaarathi', te: 'రైతుసారథితో మాట్లాడటానికి నొక్కండి' },
   connecting: { en: 'Getting ready...', te: 'సిద్ధమవుతున్నాను...' },
   listening: { en: 'I am listening!', te: 'నేను వింటున్నాను!' },
   processing: { en: 'Thinking...', te: 'ఆలోచిస్తున్నాను...' },

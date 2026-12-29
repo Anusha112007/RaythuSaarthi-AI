@@ -25,7 +25,7 @@ def _split_csv(val: str, default: list[str]) -> list[str]:
 @dataclass
 class Settings:
     app_env: str = field(default_factory=lambda: os.getenv("APP_ENV", "development"))
-    app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "RythuBid AI"))
+    app_name: str = field(default_factory=lambda: os.getenv("APP_NAME", "RythuSaarathi AI"))
     debug: bool = field(default_factory=lambda: os.getenv("DEBUG", "true").lower() == "true")
     secret_key: str = field(
         default_factory=lambda: os.getenv("SECRET_KEY") or os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(48)

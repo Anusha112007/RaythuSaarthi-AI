@@ -31,8 +31,8 @@ export const LandingPage: React.FC = () => {
             <div className="mb-3 rounded-2xl border-2 border-[#D4E3C3] bg-white px-5 py-2.5 text-center shadow-tactile">
               <p className="text-sm font-extrabold text-[#283B2A] telugu-text">
                 {lang === 'te'
-                  ? 'నమస్కారం రైతన్న! నేను మీ రైతుబాట్‌ని 👋'
-                  : 'Namaskaram! I’m RythuBot — your AI crop broker.'}
+                  ? 'నమస్కారం రైతన్న! నేను మీ రైతుసారథిని 👋'
+                  : 'Namaskaram! I’m RythuSaarathi — your AI crop broker.'}
               </p>
             </div>
             <div className="relative flex items-end justify-center">
@@ -71,8 +71,8 @@ export const LandingPage: React.FC = () => {
           </h1>
           <p className="mx-auto mt-4 max-w-md text-base font-semibold leading-relaxed text-[#5F705D] lg:mx-0">
             {lang === 'te'
-              ? 'రైతుబాట్ AI తో మాట్లాడండి, ధృవీకరించబడిన కొనుగోలుదారులను కనుగొనండి మరియు మీ పంటను నమ్మకంగా అమ్మండి.'
-              : 'Speak to RythuBot, discover verified agricultural buyers, and negotiate fair deals in Telugu or English.'}
+              ? 'రైతుసారథి AI తో మాట్లాడండి, ధృవీకరించబడిన కొనుగోలుదారులను కనుగొనండి మరియు మీ పంటను నమ్మకంగా అమ్మండి.'
+              : 'Speak to RythuSaarathi, discover verified agricultural buyers, and negotiate fair deals in Telugu or English.'}
           </p>
 
           <div className="mx-auto mt-8 flex max-w-sm flex-col gap-3 lg:mx-0">
@@ -90,7 +90,7 @@ export const LandingPage: React.FC = () => {
               to="/voice"
               className="mt-1 inline-flex items-center justify-center gap-1.5 text-sm font-extrabold text-[#367C39] hover:text-[#E88B59] lg:justify-start"
             >
-              <Mic className="h-4 w-4" /> Talk to RythuBot Voice Agent →
+              <Mic className="h-4 w-4" /> Talk to RythuSaarathi Voice Agent →
             </Link>
           </div>
         </div>
@@ -109,18 +109,18 @@ export const LandingPage: React.FC = () => {
       {/* HOW IT WORKS — Illustrated with Original Indian Agricultural Vectors */}
       <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div className="text-center">
-          <h2 className="font-display text-3xl font-bold text-[#283B2A] sm:text-4xl">How RythuBid AI works</h2>
+          <h2 className="font-display text-3xl font-bold text-[#283B2A] sm:text-4xl">How RythuSaarathi AI works</h2>
           <p className="mt-2 text-base font-semibold text-[#5F705D]">Simple voice steps from harvest to confirmed deal.</p>
         </div>
 
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {[
-            { art: 'farmer_field' as const, bg: 'bg-[#E8F2DC]', border: 'border-[#76B947]', title: '1. Talk to RythuBot', desc: 'Speak your crop, quantity, and expected price naturally in Telugu or English.' },
+            { art: 'farmer_field' as const, bg: 'bg-[#E8F2DC]', border: 'border-[#76B947]', title: '1. Talk to RythuSaarathi', desc: 'Speak your crop, quantity, and expected price naturally in Telugu or English.' },
             { art: 'buyer_trader' as const, bg: 'bg-[#E6F6FC]', border: 'border-[#69C9E8]', title: '2. Match Verified Buyers', desc: 'Dynamically discovers only real, verified registered buyers for your crop.' },
             { art: 'weighing_scale' as const, bg: 'bg-[#FFF6DC]', border: 'border-[#F4C95D]', title: '3. Compare Net Earnings', desc: 'Deterministic Python math shows exact net payouts after transport costs.' },
             { art: 'fpo_group' as const, bg: 'bg-[#FDEEE5]', border: 'border-[#E88B59]', title: '4. Collective FPO Selling', desc: 'Farmers pool authorised harvests through FPOs for bulk bargaining power.' },
             { art: 'verified_document' as const, bg: 'bg-[#E8F2DC]', border: 'border-[#367C39]', title: '5. Verified Trust', desc: 'FPO officers verify farmers; admins verify commercial buyer GST details.' },
-            { art: 'negotiation' as const, bg: 'bg-[#E6F6FC]', border: 'border-[#3FA3C6]', title: '6. 3-Way AI Call & Deal', desc: 'Seller, buyer and RythuBot mediate terms with replayable audio proof.' },
+            { art: 'negotiation' as const, bg: 'bg-[#E6F6FC]', border: 'border-[#3FA3C6]', title: '6. 3-Way AI Call & Deal', desc: 'Seller, buyer and RythuSaarathi mediate terms with replayable audio proof.' },
           ].map((c) => (
             <div key={c.title} className={`rounded-3xl border-2 ${c.border} ${c.bg} p-6 shadow-subtle`}>
               <AgriculturalIllustration name={c.art} className="h-16 w-20" />
@@ -134,15 +134,15 @@ export const LandingPage: React.FC = () => {
       {/* THREE ROLE-SPECIFIC RYTHUBOT VARIANTS */}
       <section className="border-t-2 border-[#D4E3C3] bg-white py-16">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <h2 className="text-center font-display text-3xl font-bold text-[#283B2A]">Meet your RythuBot AI team</h2>
+          <h2 className="text-center font-display text-3xl font-bold text-[#283B2A]">Meet your RythuSaarathi AI team</h2>
           <p className="mt-2 text-center text-sm font-semibold text-[#5F705D]">
             One friendly agricultural robot tailored for farmers, buyers, FPOs, and live mediation.
           </p>
           <div className="mt-10 grid gap-6 md:grid-cols-3">
             {[
-              { variant: 'farmer' as const, title: 'Farmer RythuBot', desc: 'Lists crops by voice, checks real offers, and negotiates in Telugu.', to: '/voice', btn: 'primary' as const },
-              { variant: 'buyer' as const, title: 'Buyer RythuBot', desc: 'Updates procurement capacity & reviews Farmer and FPO proposals.', to: '/voice?role=buyer', btn: 'blue' as const },
-              { variant: 'fpo' as const, title: 'FPO RythuBot', desc: 'Manages collective inventory, bulk buyer matching & member payouts.', to: '/voice?role=fpo', btn: 'purple' as const },
+              { variant: 'farmer' as const, title: 'Farmer RythuSaarathi', desc: 'Lists crops by voice, checks real offers, and negotiates in Telugu.', to: '/voice', btn: 'primary' as const },
+              { variant: 'buyer' as const, title: 'Buyer RythuSaarathi', desc: 'Updates procurement capacity & reviews Farmer and FPO proposals.', to: '/voice?role=buyer', btn: 'blue' as const },
+              { variant: 'fpo' as const, title: 'FPO RythuSaarathi', desc: 'Manages collective inventory, bulk buyer matching & member payouts.', to: '/voice?role=fpo', btn: 'purple' as const },
             ].map((a) => (
               <div key={a.title} className="flex flex-col items-center rounded-3xl border-2 border-[#D4E3C3] bg-[#FFF9EC] p-6 text-center shadow-tactile">
                 <RythuBotCharacter state="idle" variant={a.variant} size="md" />
@@ -199,7 +199,7 @@ export const LandingPage: React.FC = () => {
             <p className="mt-2 text-xs font-bold text-[#E8F2DC]">Your crop. Your price. Your choice.</p>
           </div>
           <div className="flex flex-wrap justify-center gap-5 text-sm font-extrabold">
-            <Link to="/voice" className="hover:text-[#F4C95D]">RythuBot Voice</Link>
+            <Link to="/voice" className="hover:text-[#F4C95D]">RythuSaarathi Voice</Link>
             <Link to="/live" className="hover:text-[#F4C95D]">Live Auctions</Link>
             <Link to="/market-prices" className="hover:text-[#F4C95D]">Market Prices</Link>
             <Link to="/login" className="hover:text-[#F4C95D]">Sign In</Link>

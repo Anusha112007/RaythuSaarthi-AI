@@ -9,7 +9,7 @@ import { RythuBotCharacter } from '../components/RythuBot';
 import { AgriculturalIllustration } from '../components/AgriculturalIllustration';
 import { formatINR, formatKg, statusColor } from '../services/api';
 
-describe('RythuBid AI frontend core', () => {
+describe('RythuSaarathi AI frontend core', () => {
   it('formats INR and kg consistently', () => {
     expect(formatINR(328000)).toContain('3,28,000');
     expect(formatKg(2000)).toBe('2,000 kg');
@@ -17,7 +17,7 @@ describe('RythuBid AI frontend core', () => {
     expect(statusColor('DISPUTED')).toContain('red');
   });
 
-  it('renders original RythuBid AI landing page with RythuBot and Telugu switch', () => {
+  it('renders original RythuSaarathi AI landing page with RythuBot and Telugu switch', () => {
     render(
       <AppProvider>
         <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -27,7 +27,7 @@ describe('RythuBid AI frontend core', () => {
     );
     expect(screen.getByText(/Better prices begin with a conversation\./i)).toBeInTheDocument();
     expect(screen.getByText(/I ALREADY HAVE AN ACCOUNT/i)).toBeInTheDocument();
-    expect(screen.getByText(/Meet your RythuBot AI team/i)).toBeInTheDocument();
+    expect(screen.getByText(/Meet your RythuSaarathi AI team/i)).toBeInTheDocument();
 
     const toggles = screen.getAllByLabelText(/Toggle language/i);
     fireEvent.click(toggles[0]);
@@ -46,7 +46,7 @@ describe('RythuBid AI frontend core', () => {
         <AgriculturalIllustration name="red_chilli" label="Guntur Red Chilli" />
       </div>
     );
-    expect(screen.getByRole('img', { name: /RythuBot \(broker, buyers found\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /RythuSaarathi \(broker, buyers found\)/i })).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Guntur Red Chilli/i })).toBeInTheDocument();
   });

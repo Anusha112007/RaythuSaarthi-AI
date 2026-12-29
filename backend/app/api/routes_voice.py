@@ -1,4 +1,4 @@
-"""RythuBid AI Real Conversational Voice Broker API routes.
+"""RythuSaarathi AI Real Conversational Voice Broker API routes.
 Supports persistent farmer identity, session restoration, offline bid event queue,
 contextual resumption greeting, real audio STT/TTS, and LiveKit 3-way rooms.
 """
@@ -27,7 +27,7 @@ from app.services.auction_engine import generate_code, rank_auction_bids
 from app.services.ws_manager import ws_manager
 from app.utils.domain import utc_now
 
-router = APIRouter(prefix="/api/voice", tags=["RythuBid AI Voice Broker"])
+router = APIRouter(prefix="/api/voice", tags=["RythuSaarathi AI Voice Broker"])
 
 
 class CreateVoiceSessionReq(BaseModel):
@@ -200,9 +200,9 @@ def _build_contextual_greeting(sess: VoiceSession, bundle: dict[str, Any]) -> st
         )
 
     return (
-        "నమస్కారం! నేను మీ రైతుబిడ్ ఏఐ వ్యవసాయ సహాయకుడిని. మీరు ఏ పంటను అమ్మాలనుకుంటున్నారు?"
+        "నమస్కారం! నేను మీ రైతుసారథి ఏఐ వ్యవసాయ సహాయకుడిని. మీరు ఏ పంటను అమ్మాలనుకుంటున్నారు?"
         if lang == "te"
-        else "Hello! I am RythuBid AI, your voice auction broker. Which crop would you like to sell today?"
+        else "Hello! I am RythuSaarathi AI, your voice auction broker. Which crop would you like to sell today?"
     )
 
 
@@ -241,27 +241,27 @@ def _initial_greeting(role: str, language: str, ctx: dict[str, Any], db: Session
                     else f"Hello! You have an incoming farmer proposal matching your requirements: {float(lot.quantity_kg):,.0f} kg of {lot.variety_name} ({lot.crop.name_en}) in {lot.village}. Would you like to submit an offer?"
                 )
             return (
-                "నమస్కారం! నేను రైతుబిడ్ ఏఐ బయ్యర్ సహాయకుడిని. మీకు ఏ పంట, ఎంత పరిమాణం, ఎంత ధర వరకు కావాలో చెప్పండి — నేను మీ కొనుగోలు ప్రొఫైల్‌లో సేవ్ చేస్తాను."
+                "నమస్కారం! నేను రైతుసారథి ఏఐ బయ్యర్ సహాయకుడిని. మీకు ఏ పంట, ఎంత పరిమాణం, ఎంత ధర వరకు కావాలో చెప్పండి — నేను మీ కొనుగోలు ప్రొఫైల్‌లో సేవ్ చేస్తాను."
                 if language == "te"
-                else "Hello! I am RythuBid AI for buyers. Tell me which crop, variety, quantity, region, and maximum price you want to purchase, and I will save it to your profile."
+                else "Hello! I am RythuSaarathi AI for buyers. Tell me which crop, variety, quantity, region, and maximum price you want to purchase, and I will save it to your profile."
             )
         crop = crop or "crop lot"
         return (
-            f"నమస్కారం! నేను రైతుబిడ్ ఏఐ వాయిస్ బ్రోకర్‌ని. {crop} వేలం కోసం అందుబాటులో ఉంది. మీరు కిలోకి ఎంత ధరకు కొనుగోలు చేయగలరు?"
+            f"నమస్కారం! నేను రైతుసారథి ఏఐ వాయిస్ బ్రోకర్‌ని. {crop} వేలం కోసం అందుబాటులో ఉంది. మీరు కిలోకి ఎంత ధరకు కొనుగోలు చేయగలరు?"
             if language == "te"
-            else f"Hello! I am RythuBid AI calling regarding {crop}. What price per kilogram can you offer?"
+            else f"Hello! I am RythuSaarathi AI calling regarding {crop}. What price per kilogram can you offer?"
         )
     if role == "deal":
         tok = ctx.get("deal_token_code") or "deal"
         return (
-            f"నమస్కారం! రైతుబిడ్ ఏఐ మూడు-మార్గాల కాన్ఫరెన్స్‌కు స్వాగతం ({tok}). ఇది భౌతిక నాణ్యత తనిఖీకి లోబడి ఉంటుంది. ముందుగా రైతుగారు ధర మరియు నిబంధనలను నిర్ధారిస్తారా?"
+            f"నమస్కారం! రైతుసారథి ఏఐ మూడు-మార్గాల కాన్ఫరెన్స్‌కు స్వాగతం ({tok}). ఇది భౌతిక నాణ్యత తనిఖీకి లోబడి ఉంటుంది. ముందుగా రైతుగారు ధర మరియు నిబంధనలను నిర్ధారిస్తారా?"
             if language == "te"
-            else f"Welcome to the RythuBid AI 3-way conference for {tok}. This agreement is conditional on physical quality inspection. Farmer, do you confirm the agreed price and terms?"
+            else f"Welcome to the RythuSaarathi AI 3-way conference for {tok}. This agreement is conditional on physical quality inspection. Farmer, do you confirm the agreed price and terms?"
         )
     return (
-        "నమస్కారం! నేను మీ రైతుబిడ్ ఏఐ వ్యవసాయ సహాయకుడిని. మీరు ఏ పంటను అమ్మాలనుకుంటున్నారు?"
+        "నమస్కారం! నేను మీ రైతుసారథి ఏఐ వ్యవసాయ సహాయకుడిని. మీరు ఏ పంటను అమ్మాలనుకుంటున్నారు?"
         if language == "te"
-        else "Hello! I am RythuBid AI, your voice auction broker. Which crop would you like to sell today?"
+        else "Hello! I am RythuSaarathi AI, your voice auction broker. Which crop would you like to sell today?"
     )
 
 

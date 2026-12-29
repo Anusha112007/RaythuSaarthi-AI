@@ -490,15 +490,15 @@ export const VoiceAgentStudio: React.FC = () => {
     [...transcript].reverse().find((m) => m.speaker === 'ai')?.text ||
     (language === 'te'
       ? isFpoMode
-        ? 'నమస్కారం! నేను మీ FPO రైతుబాట్‌ని. మీ ఉమ్మడి పంట నిల్వల గురించి అడగండి!'
+        ? 'నమస్కారం! నేను మీ FPO రైతుసారథిని. మీ ఉమ్మడి పంట నిల్వల గురించి అడగండి!'
         : isBuyerMode
         ? 'నమస్కారం! మీకు ఏ పంట కావాలో చెబితే, సరిపోయే రైతులు మరియు FPO ప్రతిపాదనలను చూపిస్తాను.'
-        : 'నమస్కారం రైతన్న! నేను మీ రైతుబాట్‌ని. ఈరోజు మీరు ఏ పంటను అమ్మాలనుకుంటున్నారు?'
+        : 'నమస్కారం రైతన్న! నేను మీ రైతుసారథిని. ఈరోజు మీరు ఏ పంటను అమ్మాలనుకుంటున్నారు?'
       : isFpoMode
-      ? 'Namaskaram! I am RythuBot, your FPO assistant. Ask about collective inventory or match bulk buyers!'
+      ? 'Namaskaram! I am RythuSaarathi, your FPO assistant. Ask about collective inventory or match bulk buyers!'
       : isBuyerMode
       ? 'Namaskaram! Tell me what crop and quantity you want to buy, and I will find matching proposals!'
-      : 'Namaskaram! I am RythuBot. Tell me which crop you would like to sell today!');
+      : 'Namaskaram! I am RythuSaarathi. Tell me which crop you would like to sell today!');
 
   const chips = [
     extracted.crop_name ? { label: 'Crop', value: extracted.crop_name } : null,
@@ -550,7 +550,7 @@ export const VoiceAgentStudio: React.FC = () => {
               })}
             </div>
             <span className="text-[11px] font-extrabold text-[#5F705D]">
-              {isFpoMode ? 'FPO RythuBot' : isBuyerMode ? 'Buyer RythuBot' : 'Farmer RythuBot'} • Step {activeStep}: {stepList[activeStep - 1]}
+              {isFpoMode ? 'FPO RythuSaarathi' : isBuyerMode ? 'Buyer RythuSaarathi' : 'Farmer RythuSaarathi'} • Step {activeStep}: {stepList[activeStep - 1]}
             </span>
           </div>
 
@@ -622,7 +622,7 @@ export const VoiceAgentStudio: React.FC = () => {
             <>
               <Button size="lg" variant={isBuyerMode ? 'blue' : isFpoMode ? 'purple' : 'primary'} onClick={() => startConversation(false)} className="px-10 text-lg">
                 <Mic className="h-6 w-6" />
-                {hasResumable ? 'RESUME WITH RYTHUBOT' : language === 'te' ? 'మాట్లాడటం ప్రారంభించండి' : 'START TALKING'}
+                {hasResumable ? 'RESUME WITH RYTHUSAARATHI' : language === 'te' ? 'మాట్లాడటం ప్రారంభించండి' : 'START TALKING'}
               </Button>
               {!isBuyerMode && hasResumable && (
                 <Button size="md" variant="outline" onClick={() => startConversation(true)}>

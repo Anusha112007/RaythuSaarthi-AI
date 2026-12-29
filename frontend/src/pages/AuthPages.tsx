@@ -97,7 +97,7 @@ export const LoginPage: React.FC = () => {
         <div className="mb-3 flex flex-col items-center text-center">
           <RythuBotCharacter state={err ? 'error' : 'greeting'} size="sm" />
           <h1 className="mt-2 font-display text-2xl font-bold text-[#283B2A]">Welcome back!</h1>
-          <p className="mt-1 text-sm font-semibold text-[#5F705D]">Sign in to continue to RythuBid AI.</p>
+          <p className="mt-1 text-sm font-semibold text-[#5F705D]">Sign in to continue to RythuSaarathi AI.</p>
         </div>
 
         {err && (
@@ -279,7 +279,7 @@ export const RegisterPage: React.FC = () => {
             className="shrink-0"
           />
           <div>
-            <h1 className="font-display text-2xl font-bold text-[#283B2A] dark:text-white">Create RythuBid AI Account</h1>
+            <h1 className="font-display text-2xl font-bold text-[#283B2A] dark:text-white">Create RythuSaarathi AI Account</h1>
             <p className="text-sm font-semibold text-[#5F705D]">Join as a farmer, buyer, or FPO coordinator.</p>
           </div>
         </div>
@@ -574,7 +574,7 @@ export const RegisterPage: React.FC = () => {
           </div>
           <label className="flex items-start gap-2 text-xs text-slate-600 sm:col-span-2 dark:text-slate-300">
             <input type="checkbox" {...register('consent_granted')} className="mt-0.5 accent-forest" />
-            <span>I consent to RythuBid AI storing my profile and contacting me regarding auctions I participate in (no unsolicited calls).</span>
+            <span>I consent to RythuSaarathi AI storing my profile and contacting me regarding auctions I participate in (no unsolicited calls).</span>
           </label>
           {errors.consent_granted && <p className="text-xs text-red-600 sm:col-span-2">{errors.consent_granted.message}</p>}
           <div className="sm:col-span-2">

@@ -440,7 +440,7 @@ def _serialize_conference(room: ConferenceRoom, db: Session) -> dict[str, Any]:
             },
             "ai_broker": {
                 "id": "ai-broker",
-                "name": "RythuBid AI Broker",
+                "name": "RythuSaarathi AI Broker",
                 "joined": bool(room.ai_joined),
                 "engine": settings.gemini_model if settings.gemini_configured else "unconfigured",
             },
@@ -594,7 +594,7 @@ async def _generate_dynamic_intro(room: ConferenceRoom) -> tuple[str, str]:
     buyer_name = room.buyer.business_name if room.buyer else "Buyer"
     lang_label = "natural spoken Telugu (use simple digits for kg and ₹ amounts)" if lang == "te" else "natural concise English"
     prompt = (
-        f"You are RythuBid AI, a neutral 3-way agricultural voice broker mediating a live call between Farmer '{farmer_name}' "
+        f"You are RythuSaarathi AI, a neutral 3-way agricultural voice broker mediating a live call between Farmer '{farmer_name}' "
         f"and Buyer '{buyer_name}'. Write ONE warm 2-3 sentence opening introduction in {lang_label} using ONLY these exact DB values:\n"
         f"{json.dumps({'conference_code': room.conference_code, **t}, ensure_ascii=False)}\n"
         "Do NOT invent any new prices or claims. Do NOT mention markdown or bullet points. Mention quality inspection applies."
@@ -695,7 +695,7 @@ async def _run_ai_mediator(
     }
     lang_label = "natural concise Telugu (digits for ₹ and kg)" if lang == "te" else "natural concise English"
     system_prompt = (
-        "You are RythuBid AI, a calm, neutral 3-way agricultural voice broker mediating a live call between a Farmer and a Buyer. "
+        "You are RythuSaarathi AI, a calm, neutral 3-way agricultural voice broker mediating a live call between a Farmer and a Buyer. "
         "Return ONLY valid JSON matching this schema:\n"
         "{\n"
         '  "should_respond": boolean,\n'
@@ -852,7 +852,7 @@ async def _append_intro_if_empty(room: ConferenceRoom, db: Session) -> None:
             conference_id=room.id,
             participant_id="ai-broker",
             speaker_role="ai_broker",
-            speaker_name="RythuBid AI Broker",
+            speaker_name="RythuSaarathi AI Broker",
             transcript=intro_text,
             input_source="ai",
             metadata_json={"kind": "opening_intro", "engine": engine},
@@ -1375,7 +1375,7 @@ async def _process_human_message(
                     conference_id=room.id,
                     participant_id="system",
                     speaker_role="system",
-                    speaker_name="RythuBid System",
+                    speaker_name="RythuSaarathi System",
                     transcript="Terms changed after a previous confirmation — both Farmer and Buyer must confirm the updated terms again.",
                     input_source="system",
                     metadata_json={"kind": "confirmation_invalidated"},
@@ -1395,7 +1395,7 @@ async def _process_human_message(
             conference_id=room.id,
             participant_id="ai-broker",
             speaker_role="ai_broker",
-            speaker_name="RythuBid AI Broker",
+            speaker_name="RythuSaarathi AI Broker",
             transcript=ai_reply,
             input_source="ai",
             metadata_json={
@@ -1607,7 +1607,7 @@ async def summarize_conference(
         conference_id=room.id,
         participant_id="ai-broker",
         speaker_role="ai_broker",
-        speaker_name="RythuBid AI Broker",
+        speaker_name="RythuSaarathi AI Broker",
         transcript=summary,
         input_source="ai",
         metadata_json={"kind": "terms_summary", "deterministic_terms": t},
@@ -1640,7 +1640,7 @@ async def update_conference_terms(
             conference_id=room.id,
             participant_id="system",
             speaker_role="system",
-            speaker_name="RythuBid System",
+            speaker_name="RythuSaarathi System",
             transcript=(
                 f"Proposed terms updated by {payload.proposed_by_role}: ₹{new_terms.get('latest_price_per_kg', 0):,.2f}/kg, "
                 f"{new_terms.get('quantity_kg', 0):,.0f} kg, Net ₹{new_terms.get('net_amount', 0):,.2f}."
@@ -1706,7 +1706,7 @@ async def confirm_conference_deal(
         conference_id=room.id,
         participant_id="system",
         speaker_role="system",
-        speaker_name="RythuBid System",
+        speaker_name="RythuSaarathi System",
         transcript=f"{payload.party.title()} confirmed the proposed terms (₹{float((room.proposed_terms or {}).get('latest_price_per_kg') or 0):,.2f}/kg, net ₹{float((room.proposed_terms or {}).get('net_amount') or 0):,.2f}, subject to physical inspection).",
         input_source="system",
         metadata_json={"kind": "party_confirmed", "party": payload.party, "mode": room.conference_mode},
@@ -1849,7 +1849,7 @@ async def confirm_conference_deal(
                 conference_id=room.id,
                 participant_id="ai-broker",
                 speaker_role="ai_broker",
-                speaker_name="RythuBid AI Broker",
+                speaker_name="RythuSaarathi AI Broker",
                 transcript=(
                     f"Conditional Deal Token {deal_created_or_updated.deal_token_code} generated! "
                     f"Agreed: {float(deal_created_or_updated.agreed_quantity_kg):,.0f} kg at ₹{float(deal_created_or_updated.agreed_price_per_kg):,.2f}/kg "
@@ -1914,7 +1914,7 @@ async def end_conference(
             conference_id=room.id,
             participant_id="system",
             speaker_role="system",
-            speaker_name="RythuBid System",
+            speaker_name="RythuSaarathi System",
             transcript=f"Conference ended. Full transcript and deal records are preserved.{f' Note: {payload.reason}' if payload.reason else ''}",
             input_source="system",
             metadata_json={"kind": "conference_ended"},

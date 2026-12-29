@@ -20,7 +20,7 @@ export const PublicNavbar: React.FC<{ dark?: boolean }> = () => {
 
   const navLinks = [
     { label: 'How It Works', to: '/#how-it-works' },
-    { label: 'RythuBot AI', to: '/voice' },
+    { label: 'RythuSaarathi AI', to: '/voice' },
     { label: 'Live Auctions', to: '/live' },
     { label: 'Market Prices', to: '/market-prices' },
   ];
@@ -35,7 +35,7 @@ export const PublicNavbar: React.FC<{ dark?: boolean }> = () => {
   return (
     <header className="sticky top-0 z-40 border-b-2 border-[#D4E3C3] bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <Link to="/" className="shrink-0" aria-label="RythuBid AI home">
+        <Link to="/" className="shrink-0" aria-label="RythuSaarathi AI home">
           <BrandLogo />
         </Link>
 

@@ -71,7 +71,7 @@ export interface RythuBotCharacterProps {
 }
 
 /**
- * RythuBot — Original Indian agricultural AI robot mascot for RythuBid AI.
+ * RythuBot — Original Indian agricultural AI robot mascot for RythuSaarathi AI.
  * Consistent rounded green robotic body, golden-yellow traditional farming hat
  * with swaying green sprout, dark digital face display, expressive cyan eyes,
  * animated speech mouth, chest crop emblem, and role-specific accessories.
@@ -125,7 +125,7 @@ export const RythuBotCharacter: React.FC<RythuBotCharacterProps> = ({
     <div
       className={`relative inline-flex items-center justify-center select-none ${SIZE_MAP[size]} ${className}`}
       role="img"
-      aria-label={`RythuBot (${variant}, ${s.replace(/_/g, ' ')})`}
+      aria-label={`RythuSaarathi (${variant}, ${s.replace(/_/g, ' ')})`}
     >
       <RythuBotAnimation state={s} className="h-full w-full">
         <svg

@@ -266,7 +266,7 @@ export const FarmerDashboard: React.FC = () => {
                   <div className="flex items-start gap-4">
                     <RythuBotCharacter state="greeting" variant="farmer" size="sm" className="shrink-0" />
                     <div>
-                      <span className="inline-flex rounded-full bg-[#367C39] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">RythuBot Voice Selling</span>
+                      <span className="inline-flex rounded-full bg-[#367C39] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">RythuSaarathi Voice Selling</span>
                       <h2 className="mt-1.5 font-display text-2xl font-bold text-[#283B2A]">{t('startVoiceCall')}</h2>
                       <p className="mt-1 text-sm font-semibold text-[#5F705D]">Speak in Telugu or English to list produce and review net buyer offers.</p>
                     </div>
@@ -275,7 +275,7 @@ export const FarmerDashboard: React.FC = () => {
                     <Link to="/voice">
                       <Button variant="primary" size="md">
                         <Mic className="h-4 w-4" />
-                        {voiceSession ? `Resume RythuBot (${voiceSession.unread_events?.length || 0} new)` : t('startVoiceCall')}
+                        {voiceSession ? `Resume RythuSaarathi (${voiceSession.unread_events?.length || 0} new)` : t('startVoiceCall')}
                       </Button>
                     </Link>
                     <Button variant="outline" onClick={() => setTab('create')}>
